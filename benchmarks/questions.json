@@ -1,0 +1,306 @@
+[
+  {
+    "repo": "psf/requests",
+    "commit": "76dfda3dbbe33933fa68700320ad889a3b97aa6a",
+    "questions": [
+      {
+        "question": "How does session authentication get applied to a request?",
+        "answers": [
+          "SessionRedirectMixin.rebuild_auth",
+          "Session.prepare_request",
+          "PreparedRequest.prepare_auth"
+        ]
+      },
+      {
+        "question": "What happens when the server answers with a redirect?",
+        "answers": [
+          "SessionRedirectMixin.resolve_redirects",
+          "SessionRedirectMixin.get_redirect_target"
+        ]
+      },
+      {
+        "question": "Is my password sent to another website when I am redirected there?",
+        "answers": [
+          "SessionRedirectMixin.should_strip_auth",
+          "SessionRedirectMixin.rebuild_auth"
+        ]
+      },
+      {
+        "question": "Why does a POST turn into a GET after a redirect?",
+        "answers": [
+          "SessionRedirectMixin.rebuild_method"
+        ]
+      },
+      {
+        "question": "How is the character encoding of a page guessed?",
+        "answers": [
+          "get_encoding_from_headers",
+          "Response.apparent_encoding",
+          "get_encodings_from_content"
+        ]
+      },
+      {
+        "question": "How is the encoding of JSON detected?",
+        "answers": [
+          "guess_json_utf",
+          "Response.json"
+        ]
+      },
+      {
+        "question": "How do I limit how long a request may take?",
+        "answers": [
+          "HTTPAdapter.send"
+        ]
+      },
+      {
+        "question": "Which proxy is used for a given address?",
+        "answers": [
+          "select_proxy",
+          "resolve_proxies",
+          "get_environ_proxies",
+          "SessionRedirectMixin.rebuild_proxies"
+        ]
+      },
+      {
+        "question": "When is a proxy skipped for a host?",
+        "answers": [
+          "should_bypass_proxies",
+          "proxy_bypass",
+          "proxy_bypass_registry"
+        ]
+      },
+      {
+        "question": "How are files uploaded in a form?",
+        "answers": [
+          "RequestEncodingMixin._encode_files",
+          "PreparedRequest.prepare_body"
+        ]
+      },
+      {
+        "question": "How does a 404 answer become an exception?",
+        "answers": [
+          "Response.raise_for_status"
+        ]
+      },
+      {
+        "question": "How are SSL certificates verified?",
+        "answers": [
+          "HTTPAdapter.cert_verify",
+          "_urllib3_request_context",
+          "HTTPAdapter.build_connection_pool_key_attributes"
+        ]
+      },
+      {
+        "question": "How is the netrc file read for a username and password?",
+        "answers": [
+          "get_netrc_auth"
+        ]
+      },
+      {
+        "question": "How can a big download be read in small pieces?",
+        "answers": [
+          "Response.iter_content",
+          "iter_slices"
+        ]
+      },
+      {
+        "question": "Why are connections reused between requests?",
+        "answers": [
+          "HTTPAdapter.init_poolmanager",
+          "HTTPAdapter.get_connection_with_tls_context"
+        ]
+      },
+      {
+        "question": "How are dictionary parameters added to the end of a URL?",
+        "answers": [
+          "RequestEncodingMixin._encode_params",
+          "PreparedRequest.prepare_url"
+        ]
+      },
+      {
+        "question": "How are header names compared without upper and lower case?",
+        "answers": [
+          "CaseInsensitiveDict",
+          "CaseInsensitiveDict.lower_items"
+        ]
+      },
+      {
+        "question": "How are cookies from a response saved?",
+        "answers": [
+          "extract_cookies_to_jar",
+          "HTTPAdapter.build_response"
+        ]
+      },
+      {
+        "question": "How does digest login answer a 401?",
+        "answers": [
+          "HTTPDigestAuth.handle_401",
+          "HTTPDigestAuth.build_digest_header"
+        ]
+      },
+      {
+        "question": "How is the Content-Length header worked out?",
+        "answers": [
+          "PreparedRequest.prepare_content_length",
+          "super_len"
+        ]
+      }
+    ]
+  },
+  {
+    "repo": "pallets/flask",
+    "commit": "49943b5a94413a530761350f04e896f76e8d620e",
+    "questions": [
+      {
+        "question": "How does a function become the handler of a URL?",
+        "answers": [
+          "Scaffold.route",
+          "App.add_url_rule",
+          "Scaffold.add_url_rule"
+        ]
+      },
+      {
+        "question": "What happens when a view returns a dictionary?",
+        "answers": [
+          "Flask.make_response"
+        ]
+      },
+      {
+        "question": "How is an uncaught error turned into a 500 page?",
+        "answers": [
+          "Flask.handle_exception"
+        ]
+      },
+      {
+        "question": "How are error handlers chosen?",
+        "answers": [
+          "App._find_error_handler",
+          "Flask.handle_user_exception"
+        ]
+      },
+      {
+        "question": "How is the session cookie signed?",
+        "answers": [
+          "SecureCookieSessionInterface.get_signing_serializer",
+          "SecureCookieSessionInterface.save_session"
+        ]
+      },
+      {
+        "question": "When is the session cookie sent again?",
+        "answers": [
+          "SessionInterface.should_set_cookie",
+          "SecureCookieSessionInterface.save_session"
+        ]
+      },
+      {
+        "question": "How are settings loaded from environment variables?",
+        "answers": [
+          "Config.from_prefixed_env",
+          "Config.from_envvar"
+        ]
+      },
+      {
+        "question": "How do I read configuration from a Python file?",
+        "answers": [
+          "Config.from_pyfile"
+        ]
+      },
+      {
+        "question": "How does the command line find my application?",
+        "answers": [
+          "locate_app",
+          "find_best_app",
+          "ScriptInfo.load_app",
+          "find_app_by_string"
+        ]
+      },
+      {
+        "question": "How are blueprints added to the app?",
+        "answers": [
+          "App.register_blueprint",
+          "Blueprint.register"
+        ]
+      },
+      {
+        "question": "How can I run code before every request?",
+        "answers": [
+          "Scaffold.before_request",
+          "Flask.preprocess_request"
+        ]
+      },
+      {
+        "question": "How does the test client fake a request?",
+        "answers": [
+          "FlaskClient.open",
+          "Flask.test_client",
+          "EnvironBuilder"
+        ]
+      },
+      {
+        "question": "How do I show a message on the next page?",
+        "answers": [
+          "flash",
+          "get_flashed_messages"
+        ]
+      },
+      {
+        "question": "How are templates found on disk?",
+        "answers": [
+          "DispatchingJinjaLoader._iter_loaders",
+          "DispatchingJinjaLoader._get_source_fast",
+          "DispatchingJinjaLoader.get_source",
+          "Scaffold.jinja_loader",
+          "App.create_global_jinja_loader"
+        ]
+      },
+      {
+        "question": "How are dates converted to JSON?",
+        "answers": [
+          "_default",
+          "DefaultJSONProvider.dumps",
+          "DefaultJSONProvider"
+        ]
+      },
+      {
+        "question": "How is a file sent to the browser as a download?",
+        "answers": [
+          "send_file",
+          "send_from_directory",
+          "_prepare_send_file_kwargs"
+        ]
+      },
+      {
+        "question": "How can an async view run in a sync app?",
+        "answers": [
+          "Flask.async_to_sync",
+          "Flask.ensure_sync"
+        ]
+      },
+      {
+        "question": "How is the size of an upload limited?",
+        "answers": [
+          "Request.max_content_length",
+          "Request.max_form_memory_size",
+          "Request.max_form_parts"
+        ]
+      },
+      {
+        "question": "How do class based views call the right method for GET or POST?",
+        "answers": [
+          "MethodView.dispatch_request",
+          "MethodView",
+          "View.as_view"
+        ]
+      },
+      {
+        "question": "Why do I get an error when I add a route after the app has started?",
+        "answers": [
+          "App._check_setup_finished",
+          "Scaffold._check_setup_finished",
+          "setupmethod",
+          "Blueprint._check_setup_finished"
+        ]
+      }
+    ]
+  }
+]
