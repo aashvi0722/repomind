@@ -39,8 +39,9 @@ def test_command_line_answers(github, capsys, monkeypatch) -> None:
 
 
 def test_command_line_errors_are_short(capsys) -> None:
-    assert main(["find", "me/shop", "discount"]) == 1
-    assert capsys.readouterr().err == "me/shop has not been indexed yet.\n"
+    assert main(["find", "https://example.com/me/shop", "discount"]) == 1
+    error = capsys.readouterr().err
+    assert error.count("\n") == 1 and "Traceback" not in error
 
 
 def test_command_line_shows_an_issue(github, github_issue, capsys) -> None:
@@ -76,3 +77,12 @@ def test_a_used_port_is_explained(settings) -> None:
         other.listen()
         with pytest.raises(RepoMindError, match="is in use"):
             serve(RepoMind(settings), other.getsockname()[1], browser=False)
+
+
+def test_downloads_a_project_when_it_is_needed(github, capsys) -> None:
+    github({"shop.py": SHOP})
+    assert main(["find", "me/shop", "discount"]) == 0
+    first = capsys.readouterr()
+    assert "apply_discount" in first.out and "Downloading me/shop" in first.err
+    assert main(["find", "me/shop", "discount"]) == 0
+    assert capsys.readouterr() == (first.out, "")

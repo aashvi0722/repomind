@@ -1,19 +1,13 @@
 # 🧠 RepoMind
 
 [![CI](https://github.com/aashvi0722/repomind/actions/workflows/ci.yml/badge.svg)](https://github.com/aashvi0722/repomind/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/aashvi0722/repomind)](https://github.com/aashvi0722/repomind/releases)
 
 **Paste a GitHub issue, and see the code behind it.** RepoMind reads the whole project and shows
 the five most likely places to look, so your first open source contribution starts in the right
 file. It is free, needs no account, and runs on your own computer.
 
-```
-https://github.com/psf/requests/issues/3829
-"Session.verify=False ignored when REQUESTS_CA_BUNDLE environment variable is set"
-
-1. src/requests/sessions.py:831-868   Session.merge_environment_settings
-2. src/requests/sessions.py:442-503   Session.__init__
-...
-```
+![An open issue of the Go project gin, with the five most likely places in the code on the left, the code in the middle, and an explanation in simple words on the right](docs/screenshot.png)
 
 - See the whole file with the important lines marked, and jump to it on GitHub.
 - See which tests belong to it, and whether somebody already works on the issue.
@@ -30,13 +24,15 @@ RepoMind shows you where to look. Understanding and fixing the code is up to you
 You need [Python](https://www.python.org) 3.11 or newer, and [Git](https://git-scm.com).
 
 ```sh
-git clone https://github.com/aashvi0722/repomind.git
-cd repomind
-python -m venv .venv
-.venv\Scripts\activate          # Linux and macOS: source .venv/bin/activate
-pip install -e .
+python -m pip install https://github.com/aashvi0722/repomind/releases/download/v1.0.0/repomind-1.0.0-py3-none-any.whl
 python -m repomind
 ```
+
+If your system refuses to install packages with pip, as many Linux systems and Homebrew do, use
+[pipx](https://pipx.pypa.io): `pipx install` with the same address, and then `repomind`.
+
+> Please do not install "repomind" by its name alone. The package with that name on PyPI is a
+> different project.
 
 Your browser opens the page. A large project takes a few seconds the first time, and is saved
 for the next issue.
@@ -189,16 +185,13 @@ src/repomind/cli.py        command line
 benchmarks/                measures the results
 ```
 
-## Development
+## Contributing
 
-```sh
-pip install -e ".[dev]"
-ruff check . && ruff format --check . && mypy && pytest
-node --test tests/*.test.mjs
-python benchmarks/issues.py --every 3 --misses
-python benchmarks/issues.py --set fixes --every 12 --misses
-python benchmarks/run.py --misses
-```
+Contributions are welcome, also if this is your first one: see [CONTRIBUTING.md](CONTRIBUTING.md).
+If RepoMind showed the wrong code for an issue, please
+[tell me](https://github.com/aashvi0722/repomind/issues/new/choose). Such examples make it better.
 
-The fonts [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) and
+## License
+
+[MIT](LICENSE). The fonts [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) and
 [IBM Plex Sans](https://github.com/IBM/plex) are included under the SIL Open Font License.
