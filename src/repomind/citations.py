@@ -11,6 +11,7 @@ from dataclasses import dataclass
 
 from repomind.chunking import Chunk
 from repomind.index import IndexStore
+from repomind.languages import KEYWORDS
 from repomind.ranking import code_names
 from repomind.source import RepoId
 
@@ -57,7 +58,11 @@ def _names(answer: str) -> list[str]:
     """Find names from the code, in the order of the answer."""
     prose = _BLOCK.sub(" ", answer)  # Longer code is usually an example.
     marked = {n for part in _INLINE.findall(prose) for n in _IDENTIFIER.findall(part)}
-    wanted = {n for n in marked | code_names(prose) if len(n) > 2 and not keyword.iskeyword(n)}
+    wanted = {
+        n
+        for n in marked | code_names(prose)
+        if len(n) > 2 and n not in KEYWORDS and not keyword.iskeyword(n)
+    }
     in_order = dict.fromkeys(name for name in _IDENTIFIER.findall(prose) if name in wanted)
     return list(in_order)[:MAX_NAMES]
 
@@ -65,14 +70,15 @@ def _names(answer: str) -> list[str]:
 def _find_name(name: str, sources: Sequence[Chunk]) -> Mention | None:
     """Prefer the place where something is defined over places that use it."""
     word = re.escape(name)
-    patterns = (
-        rf"^\s*(?:async )?(?:def|class) {word}\b",
-        rf"\b{word}\s*(?::[^=]*)?=[^=]",
-        rf"\b{word}\b",
-    )
-    for pattern in patterns:
+    defining = [chunk for chunk in sources if chunk.name.rpartition(".")[2] == name]
+    not_a_comment = r"^(?!\s*(?:#|//|/?\*))"
+    for pattern, chunks in (
+        (rf"{not_a_comment}.*\b{word}\b", defining),
+        (rf"{not_a_comment}.*\b{word}\s*(?::[^=]*)?:?=[^=]", sources),
+        (rf"\b{word}\b", sources),
+    ):
         search = re.compile(pattern)
-        for chunk in sources:
+        for chunk in chunks:
             for number, line in enumerate(chunk.code.split("\n"), chunk.start):
                 if search.search(line):
                     return Mention(name, number, chunk)

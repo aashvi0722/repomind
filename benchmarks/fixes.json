@@ -1,0 +1,2528 @@
+[
+ {
+  "id": "cli_cli@6849010",
+  "repo": "cli/cli",
+  "commit": "610eb7433f1c9207ca23e50fcb7767d9d5adc77b",
+  "answers": [
+   "pkg/cmd/extension/command.go::NewCmdExtension"
+  ],
+  "title": "accept upper-case --hash-algorithm values",
+  "body": "The enum flag accepts values in any letter case but keeps them as typed,\nso --hash-algorithm SHA256 reached git init as an object format git\nrejects. Lowercase the value before creating the extension."
+ },
+ {
+  "id": "cli_cli@8275450",
+  "repo": "cli/cli",
+  "commit": "75b3e0f265a382a523df6079cd0af0008a8a2aa1",
+  "answers": [
+   "internal/config/refreshable_log.go::AuthConfig.inspectRefreshLog",
+   "internal/config/refreshable_log.go::AuthConfig.startRefreshLog"
+  ],
+  "title": "check for an interrupted refresh attempt without the refresh lock",
+  "body": "Now that the refresh log is opt-in, look for an earlier attempt that\nwas cut short even when gh could not take the refresh lock. The last\nline may then belong to another gh process that is still refreshing,\nwhich the lock state logged with each start makes visible."
+ },
+ {
+  "id": "google_gson@8b4b550",
+  "repo": "google/gson",
+  "commit": "b3f4ca20087f9066de4c340522ff84e0558e1ad1",
+  "answers": [
+   "gson/src/main/java/com/google/gson/stream/JsonReader.java::JsonReader.nextQuotedValue"
+  ],
+  "title": "reject unpaired surrogates in strict JSON",
+  "body": "* fix: reject unpaired surrogates in strict JSON\n\n* fix: cover direct unpaired surrogates in strict mode"
+ },
+ {
+  "id": "nlohmann_json@65af260",
+  "repo": "nlohmann/json",
+  "commit": "d268eaa693367c3f8a31a6cd2088e6bb731e30bb",
+  "answers": [
+   "include/nlohmann/ordered_map.hpp::emplace",
+   "include/nlohmann/ordered_map.hpp::insert",
+   "single_include/nlohmann/json.hpp::emplace",
+   "single_include/nlohmann/json.hpp::insert"
+  ],
+  "title": "Move instead of deep-copy ordered_json values when an object grows",
+  "body": "* Move instead of deep-copy ordered_json values when an object grows\n\nordered_map keeps its elements in a std::vector<std::pair<const Key, T>>.\nWith a std::string key, that pair is not nothrow move constructible (the\nconst key has to be copied), so std::vector copies every element when it\nreallocates. For ordered_json, this deep-copies every member value an\nobject already holds, including whole nested subtrees, on each growth\nstep.\n\nGrow the storage in ordered_map instead, copying the keys and moving the\nvalues. This happens in two phases, so the strong exception guarantee is\nkept without try/catch. The first phase may throw, but only touches a\ntemporary buffer: it copies the keys, value-initializes the values, and\nconstructs the new element. The second phase moves the values (noexcept)\nand swaps the buffers. Because the new element is constructed before any\nvalue is moved, arguments that refer to elements of the container stay\nvalid, as with std::vector. Types that cannot take this path keep the\nstd::vector behavior.\n\nParsing into ordered_json (ParseStringOrdered, Apple M1 Max, clang -O3):\ntwitter 3.20 -> 1.70 ms, citm_catalog 7.73 -> 3.67 ms, jeopardy 219 ->\n177 ms, canada unchanged. The number of allocations for twitter and\ncitm_catalog drops by two thirds.\n\nAlso add ParseStringOrdered rows to the benchmarks, and document the\ngrowth behavior and the exception safety of ordered_map.\n\n\n\n* Fix CI: skip std::pair noexcept assumptions on EDG-based compilers\n\nci_icpc and ci_nvhpc failed to compile unit-ordered_map.cpp: the static\nassertion that std::pair<const std::string, ordered_json> is not nothrow\nmove-constructible fails there. The EDG front end (Intel icpc 2021.10,\nNVIDIA nvc++ 25.5) considers the defaulted move constructor of\nstd::pair<const Key, T> noexcept even if copying Key can throw. With these\ncompilers, std::vector already moves such elements itself when it grows,\nand ordered_map correctly leaves growing to it.\n\nThe same misjudgement makes std::vector call std::terminate when a key copy\nthrows during growth, so the exception-safety test with throwing_key would\nabort on these compilers as well.\n\nSkip the static assertion and the exception-safety section when __EDG__ is\ndefined. Verified with icpc 2021.10 (-std=gnu++11) and nvc++ 25.5 (C++11 and\nC++17) on Compiler Explorer: unit-ordered_map and unit-disabled_exceptions\nbuild and pass.\n\n\n\n---------"
+ },
+ {
+  "id": "gin-gonic_gin@90cf460",
+  "repo": "gin-gonic/gin",
+  "commit": "ebe5e2a6bfdca50fd44074b470ad486392e2933f",
+  "answers": [
+   "debug.go::debugPrintWARNINGDefault"
+  ],
+  "title": "update Go versions and dependencies for improved compatibility",
+  "body": "* chore: update Go versions and dependencies for improved compatibility\n\n- Update Go versions in workflow file to `1.23` and `1.24`\n- Enhance test tags in workflow with specific linker flags\n- Remove the conditional formatting step for Go `1.22.x` in workflow\n- Remove `goimports` settings from `.golangci.yml`\n- Update `go.mod` to use Go `1.23.0`\n- Upgrade `github.com/bytedance/sonic` from `v1.11.6` to `v1.13.1`\n- Update indirect dependencies `sonic/loader` to `v0.2.4` and `base64x` to `v0.1.5` in `go.mod`\n\n\n\n* chore: update project for Go 1.23 compatibility and documentation fixes\n\n- Update Go version requirement from 1.22 to 1.23 in README.md\n- Remove superfluous `$` from example command in README.md\n- Update warning message to reflect new Go version requirement in debug.go\n- Update test assertion to reflect new Go version requirement in debug_test.go\n\n\n\n---------"
+ },
+ {
+  "id": "cli_cli@69cad60",
+  "repo": "cli/cli",
+  "commit": "780b64d0d96da44b7b52d97663b2d8604d2ef4cf",
+  "answers": [
+   "pkg/cmd/repo/create/create.go::NewCmdCreate",
+   "pkg/cmd/repo/create/create.go::createFromLocal"
+  ],
+  "title": "use the local object format when creating from --source",
+  "body": "Creating a repository from a SHA-256 local repository used the host\ndefault (SHA-1), so the push was rejected after the repository had been\ncreated. The local object format is now always sent, a mismatching\n--hash-algorithm is rejected, and non-SHA-1 sources fail early on GHES,\nwhich ignores the field.\n\nGit versions without SHA-256 support echo the unknown\n--show-object-format option back, so that output is treated as SHA-1."
+ },
+ {
+  "id": "mockito_mockito@70a97b0",
+  "repo": "mockito/mockito",
+  "commit": "af081a35a9c85f10158d69b8109a57f8af04a477",
+  "answers": [
+   "mockito-core/src/main/java/org/mockito/internal/creation/bytebuddy/InlineDelegateByteBuddyMockMaker.java::InlineDelegateByteBuddyMockMaker.clearAllMocks"
+  ],
+  "title": "Fix clearInlineMocks not de-registering singleton mocks",
+  "body": "* Fix clearInlineMocks not de-registering singleton mocks\n\n* Remove clearMock singleton handling"
+ },
+ {
+  "id": "nestjs_nest@0dbb9b0",
+  "repo": "nestjs/nest",
+  "commit": "6df4ab2679043cb8669058d6b099659457cb1ab4",
+  "answers": [
+   "packages/platform-express/adapters/express-adapter.ts::ExpressAdapter.useStaticAssets",
+   "packages/platform-express/adapters/express-adapter.ts::isHttpError"
+  ],
+  "title": "serve static files for the path as the router matched it",
+  "body": "useStaticAssets() handed the URL to serve-static, which decodes and\nnormalizes it, while middleware mounted with app.use() on a\nsubdirectory of the served directory is matched against the path as\nsent. The two could name different paths for one request.\n\nPaths with an empty or dot segment, an encoded \"/\" or \"\\\", a backslash,\nor an encoded letter, digit or \"-._~\" are now passed on (a 404 unless\nanother middleware answers them), as on the Node adapter. Paths that\nclients send for files, including encoded spaces and non-ASCII names,\nare served as before."
+ },
+ {
+  "id": "catchorg_Catch2@fe483c0",
+  "repo": "catchorg/Catch2",
+  "commit": "b15158c1db35f4e191acc52c5b84ecfe1add5b38",
+  "answers": [
+   "src/catch2/reporters/catch_reporter_junit.cpp::JunitReporter.JunitReporter",
+   "src/catch2/reporters/catch_reporter_junit.cpp::JunitReporter.writeSection"
+  ],
+  "title": "Improve performance of JUnit reporter when handling passing assertions",
+  "body": "This is done by no longer requiring all assertions to be seen\nby the JUnit reporter. Since the JUnit reporter never outputs\nall assertions, even with `-s`, the only difference from storing\npassing assertions in the `CumulativeReporterBase` was some\nbookkeeping in deciding which sections are relevant to the output.\n\nGiven `TEST_CASE` that just runs many passing assertions, e.g.\n\n```\nTEST_CASE( \"PERFORMANCE_TEST_CASE\", \"[.]\" ) {\n    for (size_t i = 0; i < 1000'000'000; ++i) {\n        REQUIRE( i == i );\n    }\n}\n```\n\nthe new JUnit reporter will finish in 5:47, using up ~7.7 MB of RAM.\nThe old JUnit reporter would finish in 0:30, due to bad_alloc\nafter using up 14.5 GB of RAM (the system has 16 GB total).\n\nIf the total number of assertions is lowered to 10M, the old\nimplementation uses up ~7.1 GB of RAM and finishes in 12 minutes.\nThe new implementation still needs only ~7.7 MB of RAM, and finishes\nin 4 minutes.\n\nThere is a slight downside in that the output is slightly different;\nthe new implementation will include the `TEST_CASE` level section\nin output, even if it does not have its own assertion. In other words,\ngiven a `TEST_CASE` like this\n\n```\nTEST_CASE( \"JsonWriter\", \"[JSON][JsonWriter]\" ) {\n    std::stringstream stream;\n    SECTION( \"Newly constructed JsonWriter does nothing\" ) {\n        Catch::JsonValueWriter writer{ stream };\n        REQUIRE( stream.str() == \"\" );\n    }\n\n    SECTION( \"Calling writeObject will create an empty pair of braces\" ) {\n        { auto writer = Catch::JsonValueWriter{ stream }.writeObject(); }\n        REQUIRE( stream.str() == \"{\\n}\" );\n    }\n}\n```\n\nthe new implementation will output 3 `testcase` tags, 2 for the explicit\n `SECTION`s with tests, and 1 for the top level section.\n\nHowever, this can be worked-around if required, and the performance\nimprovement is such that it is worth changing the current output,\neven if it needs to be fixed in the future."
+ },
+ {
+  "id": "reduxjs_redux-toolkit@b99dc11",
+  "repo": "reduxjs/redux-toolkit",
+  "commit": "a3860f15bd3a71e5cbfa2d36a017a6d83b2f5b64",
+  "answers": [
+   "packages/toolkit/src/createSlice.ts::AsyncThunkSliceReducerConfig",
+   "packages/toolkit/src/mapBuilders.ts::ActionReducerMapBuilder",
+   "packages/toolkit/src/mapBuilders.ts::executeReducerBuilderCallback"
+  ],
+  "title": "add addAsyncThunk method to reducer map builder",
+  "body": "* add addAsyncThunk method to reducer map builder\n\n* fix type tests for TS 5.5-7"
+ },
+ {
+  "id": "fmtlib_fmt@5242d21",
+  "repo": "fmtlib/fmt",
+  "commit": "57f1b5930dc2906875534a15c209e1c39eda59ad",
+  "answers": [
+   "support/import-zmij.py::generate",
+   "support/import-zmij.py::main"
+  ],
+  "title": "Update import-zmij.py to put zmij.h in format.h and use fmt::zmij",
+  "body": "format.h is going to call zmij. zmij now has the GCC 4.9 and Clang 3.6\nfixes, and functions it marks [[maybe_unused]] still need inline."
+ },
+ {
+  "id": "webpack_webpack@de26551",
+  "repo": "webpack/webpack",
+  "commit": "040ff56a3965ce145b8754d0d98242d45d4b7f20",
+  "answers": [
+   "lib/module/RawModule.js::RawModule.codeGeneration"
+  ],
+  "title": "omit absolute paths from ignored module source maps",
+  "body": "RawModule passed its raw identifier to OriginalSource, leaving absolute\ncontext paths in unminified source maps for ignored modules.\n\nPass the identifier through makePathsRelative without a webpack://\n\nSourceMapDevToolPlugin."
+ },
+ {
+  "id": "apache_commons-lang@d4ccc51",
+  "repo": "apache/commons-lang",
+  "commit": "ce7235815377f1dbb1a3970407bdc535e5348272",
+  "answers": [
+   "src/main/java/org/apache/commons/lang3/builder/ToStringStyle.java::ToStringStyle",
+   "src/main/java/org/apache/commons/lang3/builder/ToStringStyle.java::ToStringStyle.append",
+   "src/main/java/org/apache/commons/lang3/builder/ToStringStyle.java::ToStringStyle.appendInternal"
+  ],
+  "title": "Fix extra nesting when appending cyclic object arrays in ToStringStyle",
+  "body": "Use CycleGuard to share cycle detection between the Object and Object[]\noverloads while preserving root array formatting and repeated\n\n\nAdd regression tests for direct and indirect cycles, nested JSON\nbuilders,\nand custom formatting overrides."
+ },
+ {
+  "id": "cli_cli@e3f4461",
+  "repo": "cli/cli",
+  "commit": "5932ad5f157ee2af680bddfa999a96b2c0007495",
+  "answers": [
+   "internal/config/refreshable.go::AuthConfig.refreshCredentialForUser",
+   "internal/config/refreshable_log.go::AuthConfig.endRefreshLog",
+   "internal/config/refreshable_log.go::AuthConfig.startRefreshLog",
+   "internal/config/refreshable_log.go::refreshLogEntry"
+  ],
+  "title": "leave the host out of refresh log entries",
+  "body": "The refresh log is meant to be shared when reporting a problem, so it\nshould reveal as little as possible about the user's setup. The host\nname can point to a private GitHub Enterprise instance and is not\nneeded to diagnose a refresh."
+ },
+ {
+  "id": "gin-gonic_gin@13b8861",
+  "repo": "gin-gonic/gin",
+  "commit": "fb80bbdcf8d22f4e2fdc49adaae49ea2b58509f7",
+  "answers": [
+   "binding/bson.go::bsonBinding.BindBody"
+  ],
+  "title": "validate struct tags in BSON binding",
+  "body": "* fix(binding): validate struct tags in BSON binding\n\n* test(binding): use httptest request in BSON validation test\n\n* test(binding): cover malformed BSON body in validation test"
+ },
+ {
+  "id": "axios_axios@62f6281",
+  "repo": "axios/axios",
+  "commit": "c44f4d728b89584cbabbc6f92a5aec543a489b8b",
+  "answers": [
+   "lib/adapters/fetch.js::factory"
+  ],
+  "title": "remove Content-Type without boundary for FormData",
+  "body": "* fix(fetch): remove Content-Type without boundary for FormData\n\nWhen using the fetch adapter with FormData and manually setting\nContent-Type to 'multipart/form-data' (without boundary), the\nrequest would fail because the boundary is required.\n\nThis fix detects when Content-Type is set to multipart/form-data\nwithout a boundary and removes it, allowing fetch to automatically\nset the correct Content-Type header with the proper boundary.\n\n\n\n* chore: update fixes\n\n---------"
+ },
+ {
+  "id": "vuejs_core@19f23b1",
+  "repo": "vuejs/core",
+  "commit": "d9bd436b1aad354e06bcc9d0f9138fbb8eedc7cf",
+  "answers": [
+   "packages/compiler-sfc/src/style/pluginScoped.ts::rewriteSelector"
+  ],
+  "title": "Revert \"fix(compiler-sfc): add scoping tag to trailing universal selector (#1…\"",
+  "body": "This reverts commit 949df808809fd7cccf7718797beab0654aa68302."
+ },
+ {
+  "id": "redis_redis@d4725d1",
+  "repo": "redis/redis",
+  "commit": "dfc81be58dcf18a7d9558c19f718589077d23587",
+  "answers": [
+   "src/debug.c::logCurrentClient"
+  ],
+  "title": "Fix crash in crash report when hide-user-data-from-log is enabled",
+  "body": "logCurrentClient() called lookupCommand() on the current client to tell\ncommand tokens apart from user data, without checking argc. When the\nclient is not executing a command (e.g. the AOF fake client while\nloading the RDB preamble or between commands), argc is 0 and\nlookupCommandLogic() dereferences argv[0], causing a SIGSEGV during the\ncrash report. The original panic (exit 134) then turns into a recursive\ncrash (exit 139) and the report is cut off at CURRENT CLIENT INFO.\n\n---------"
+ },
+ {
+  "id": "axios_axios@3e6b4e1",
+  "repo": "axios/axios",
+  "commit": "c4453bab70f53575175903aee60810c821f72129",
+  "answers": [
+   "lib/adapters/fetch.js::factory"
+  ],
+  "title": "error unexpected token in fetch JS compatibility issue with Webpack 4",
+  "body": "* chore: added npm run lint step between install and build in build-and-run-vitest\n\n* chore: acorn ^8.16.0 added as a devDependency\n\n* test: added test to parse all lib files via acorn\n\n* feat: added globalThis: \"readonly\"\n\n* feat: ?? replaced with the verbose ternary"
+ },
+ {
+  "id": "catchorg_Catch2@a1c7ee1",
+  "repo": "catchorg/Catch2",
+  "commit": "d547cae549f484dda3c6a2b3cc5f71b9db40e842",
+  "answers": [
+   "src/catch2/internal/catch_unreachable.hpp::Unreachable"
+  ],
+  "title": "Don't follow __assume(false) with std::terminate in NDEBUG builds",
+  "body": "Having `std::terminate` as the backstop after `__assume(false)`\nwould trigger W4702 (unreachable code) with MSVC. As we want to\nkeep `__assume(false)` for the optimization hint in NDEBUG builds,\nwe have to avoid mixing in `std::terminate` for those builds."
+ },
+ {
+  "id": "redis_redis@7c82d02",
+  "repo": "redis/redis",
+  "commit": "666220065b7cd5073fde6d176dbd278b510c263c",
+  "answers": [
+   "src/rdb.c::rdbLoadObject"
+  ],
+  "title": "Fix invalid hash table minExpire value handling during RDB loading",
+  "body": "Fix the handling of invalid minExpire value for hash objects in dict\nencoding during RDB load. On top of logging an error, parsing is\ninterrupted so a hash object with an invalid value doesn't get loaded.\n\n---------"
+ },
+ {
+  "id": "prometheus_prometheus@77a0112",
+  "repo": "prometheus/prometheus",
+  "commit": "f0bf974a66a488b25b937f011f17bb0b4024b168",
+  "answers": [
+   "tsdb/chunkenc/float_histogram.go::FloatHistogramChunk.Appender",
+   "tsdb/chunkenc/histogram.go::HistogramChunk.Appender",
+   "tsdb/chunkenc/xor.go::XORChunk.Appender"
+  ],
+  "title": "tsdb/chunkenc: restore write position when reopening chunks",
+  "body": "* tsdb/chunkenc: restore write position when reopening chunks\n\nAI-assisted implementation and regression testing.\n\n\n\n* Integrate appender reload regression into chunk tests\n\n\n\n---------"
+ },
+ {
+  "id": "axios_axios@58d8a12",
+  "repo": "axios/axios",
+  "commit": "5aa9da03dc01d1110b19c71e44474cc788b7046e",
+  "answers": [
+   "lib/adapters/http.js::dispatchBeforeRedirect"
+  ],
+  "title": "preserve basic auth on same-origin redirects (#6929)",
+  "body": "* fix(http): preserve basic auth on same-origin redirects (#6929)\n\n* docs(http): address redirect auth review nits\n\n---------"
+ },
+ {
+  "id": "vuejs_core@b39e032",
+  "repo": "vuejs/core",
+  "commit": "88ed04501555b9257df8d7ad86d844c2c2136e50",
+  "answers": [
+   "packages/runtime-core/src/vnode.ts::mergeProps"
+  ],
+  "title": "prevent merging model listener when value is null or undefined",
+  "body": "fix https://github.com/vuejs/ecosystem-ci/actions/runs/23529115737/job/68488818862"
+ },
+ {
+  "id": "catchorg_Catch2@51b0532",
+  "repo": "catchorg/Catch2",
+  "commit": "2ec64d12b198cd25a9ca84230a2be7cfd24494fa",
+  "answers": [
+   "src/catch2/internal/catch_unique_name.hpp::INTERNAL_CATCH_UNIQUE_NAME_LINE"
+  ],
+  "title": "Suppress __COUNTER__ warning from newest Clang versions",
+  "body": "Ideally we could suppress the warning locally in the `UNIQUE_NAME` macro,\nbut that runs into at least 2 issues:\n\n1) Clang actually does not consider the warning as coming from inside the\n   `UNIQUE_NAME` macro, even though it correctly points to its expansion\n   as the problem. This means that adding `_Pragma`s inside the macro\n   around the __COUNTER__ usage does not actually silence the warning.\n\n2) Adding the local suppressions anyway breaks the expansion of\n   `MAKE_NAMESPACE` macro inside the templated test case macros. This can\n   be fixed for the newest clang version by removing its use and using\n   the uniqued `TestName` for the namespace name directly, but this breaks\n   compilation on GCC, and older Clang versions.\n\nBecause of these issues, we introduce global warning suppression for\n`-Wc2y-extensions` to be done with it. We should revisit this if Clang 23\nfixes the local pragma based suppression, when it might be worth the effort\nto rework the templated test case macros to support it."
+ },
+ {
+  "id": "redis_redis@df10f32",
+  "repo": "redis/redis",
+  "commit": "b83c9c1eeaeeb8d5ebe42cb1a2ee405fc08ede88",
+  "answers": [
+   "src/quicklist.c::quicklistRepr"
+  ],
+  "title": "Recompress quicklist nodes after DEBUG QUICKLIST prints them",
+  "body": "`DEBUG QUICKLIST <key> 1` decompresses each compressed node with\n`quicklistDecompressNode()`, which clears `recompress`, so the\n`quicklistRecompressOnly()` call after printing does nothing and the\nnode stays raw. The list grows after a debug print, and with\n`key-memory-histograms` enabled the per-slot alloc size assert fires.\n\nUse `quicklistDecompressNodeForUse()` instead so the node is marked for\nrecompression and gets compressed back."
+ },
+ {
+  "id": "prometheus_prometheus@80a3b62",
+  "repo": "prometheus/prometheus",
+  "commit": "defba7a896419d44bfc5b69594bd7a13e4fd0326",
+  "answers": [
+   "promql/engine.go::detectHistogramStatsDecoding"
+  ],
+  "title": "never skip histogram buckets for changes and count_values",
+  "body": "changes() compares consecutive histograms with FloatHistogram.Equals,\nand count_values uses the string representation of a histogram as the\nvalue label. Both take the buckets into account. When the vector\nselector was (indirectly) wrapped in histogram_count, histogram_sum or\nhistogram_avg, buckets were skipped during decoding, so histograms that\nonly differ in their buckets were treated as equal. For example,\nhistogram_count(h and changes(h[5m]) > 0) returned no result although\nthe buckets of h changed.\n\nDo not skip buckets if changes() or count_values is found in the path.\n\n```release-notes\n[BUGFIX] PromQL: Fix `changes()` and `count_values` on native histograms giving wrong results when nested inside `histogram_count()`, `histogram_sum()` or `histogram_avg()`.\n```"
+ },
+ {
+  "id": "prometheus_prometheus@d690972",
+  "repo": "prometheus/prometheus",
+  "commit": "243670f1b2286b0add0f15a03493b7f13a662dcc",
+  "answers": [
+   "storage/remote/queue_manager.go::populateV2TimeSeries"
+  ],
+  "title": "fall back to WAL metadata when type-and-unit labels are empty",
+  "body": "* storage/remote: fall back to WAL metadata when type-and-unit labels are empty\n\nWhen --enable-feature=type-and-unit-labels is enabled, __type__ or __unit__ may be absent on a series (or removed via write_relabel_configs) even when WAL metadata is present. Fall back to the cached series metadata for Type and Unit when the corresponding label is not set.\n\n\n\n* storage/remote: add test cases for partial type and unit label fallback\n\n\n\n* docs: document type and unit label fallback to metadata records\n\n\n\n---------"
+ },
+ {
+  "id": "redis_redis@525b192",
+  "repo": "redis/redis",
+  "commit": "cb335e56aabe1fbfe925c4a30b822dcee5dd7d48",
+  "answers": [
+   "src/multi.c::execCommand"
+  ],
+  "title": "Fix truncated EXEC reply when a queued command closes the client",
+  "body": "When a command inside MULTI/EXEC closes the client (for example `CLIENT\nKILL` of itself, or `ACL DELUSER` of the client's own user), the replies\nof the next queued commands were dropped. The client got an EXEC array\nwith fewer elements than announced, and then the connection was closed.\n\nExample:\n\n    MULTI\n    CLIENT KILL ID <own id> SKIPME no\n    GET k\n    EXEC\n\nThe reply was `*2 :1` followed by a closed connection, without the reply\nof GET. Now the client is closed after the whole EXEC reply is sent.\n\nAlso, after `ACL DELUSER` of its own user, the client becomes the\ndefault user without authentication, but the next queued commands still\nran. Now each queued command is checked as a new command would be: if\nthe client needs to authenticate, it gets `-NOAUTH`.\n\n\n---------"
+ },
+ {
+  "id": "nlohmann_json@ffcd392",
+  "repo": "nlohmann/json",
+  "commit": "e28506dd865a16f7eeb4a3a6d0d44355d7223a83",
+  "answers": [
+   "docs/docset/generate_docset.py::download"
+  ],
+  "title": "Fix Semgrep findings in Python tooling",
+  "body": "- generate_docset.py: use SHA-256 instead of SHA-1 for the cache file\n  name digest of downloaded images.\n- generate_docset.py: suppress dynamic-urllib-use-detected; the URL\n  scheme is restricted to http(s) right before the call.\n- generate_natvis.py: suppress direct-use-of-jinja2; the template\n  renders a local XML file with autoescape enabled."
+ },
+ {
+  "id": "gin-gonic_gin@7d14792",
+  "repo": "gin-gonic/gin",
+  "commit": "f5f5da8fa09d12a22225c493fa8191fb14bdd5bf",
+  "answers": [
+   "debug.go::IsDebugging",
+   "mode.go::Mode",
+   "mode.go::SetMode"
+  ],
+  "title": "data race warning for gin mode",
+  "body": "* fix: data race warning (#1180)\n\n* Fix the tests\n\n* refactor: remove unnecessary imports and optimize codebase\n\n- Remove unnecessary import of `flag`\n\n\n\n* test: refactor test assertions for mode settings\n\n- Update test assertions for mode setting in `mode_test.go`\n\n\n\n---------"
+ },
+ {
+  "id": "mockito_mockito@7764992",
+  "repo": "mockito/mockito",
+  "commit": "ee92ad4916d9f3f6ae6836bdba5c30f8404d3d50",
+  "answers": [
+   "mockito-core/src/main/java/org/mockito/plugins/MockMaker.java::MockMaker.createConstructionMock",
+   "mockito-core/src/main/java/org/mockito/plugins/MockMaker.java::MockMaker.createStaticMock"
+  ],
+  "title": "Remove mention of `mockito-inline` from mockmaker exception",
+  "body": "`mockito-inline` is a discontinued artifact, since the inline mockmaker\nis now the default mockmaker in `mockito-core`."
+ },
+ {
+  "id": "nlohmann_json@6218aa2",
+  "repo": "nlohmann/json",
+  "commit": "42f89e3130a2b0ad4844198428deb898644002a9",
+  "answers": [
+   "include/nlohmann/json.hpp::operator[]",
+   "single_include/nlohmann/json.hpp::operator[]"
+  ],
+  "title": "Throw std::length_error for operator[](SIZE_MAX) instead of corrupting the array",
+  "body": "For idx == SIZE_MAX, the non-const array operator[] computed the new size as\nidx + 1, which wraps to 0. resize(0) then emptied the array, and the\nsubsequent operator[](idx) on the now-empty vector wrote one element before\nits buffer. Every other too-large index (e.g. SIZE_MAX - 1) already went\nthrough resize(), which throws std::length_error and leaves the array\nunchanged; SIZE_MAX was the one value for which the overflow bypassed that\nsafety net.\n\nAdd a guard that throws std::length_error before computing idx + 1 when idx\nis the largest representable size_type value, so the array is left\nunchanged, matching the exception vector::resize() already throws for\nsmaller (but still too large) indices."
+ },
+ {
+  "id": "vuejs_core@64e1ca2",
+  "repo": "vuejs/core",
+  "commit": "47d81584a30c7226fd8805283ec0592d10e08a83",
+  "answers": [
+   "packages/reactivity/src/effect.ts::endBatch",
+   "packages/reactivity/src/effectScope.ts::EffectScope.pause",
+   "packages/reactivity/src/effectScope.ts::EffectScope.resume"
+  ],
+  "title": "effectScope.ts variable declarations optimized and remove useless code in effect.ts",
+  "body": "* chore(reactivity): effectScope.ts variable declarations optimized and remove useless code in effect.ts\n\n* fix(reactivity): batchDepth count error fixed\n\n* fix(reactivity): batchDepth count error fixed\n\n* chore(reactivity): modify the batchDepth increase type"
+ },
+ {
+  "id": "nestjs_nest@bbd6bd2",
+  "repo": "nestjs/nest",
+  "commit": "c214393adf72957ae9b974aec8b9df20cbefc0bf",
+  "answers": [
+   "packages/core/nest-application.ts::NestApplication.dispose"
+  ],
+  "title": "close connected microservices while the http server drains",
+  "body": "On close, a hybrid application waited for the HTTP server to finish\nits open requests before it closed the connected microservices, so\ntheir transports kept dispatching messages to providers that had\nalready run their shutdown hooks. The microservices are now closed\nat the same time as the HTTP server. An open HTTP request that sends\na message to the application's own transport during the drain no\nlonger gets a reply."
+ },
+ {
+  "id": "reduxjs_redux-toolkit@9234ed2",
+  "repo": "reduxjs/redux-toolkit",
+  "commit": "62d21b0e5d9dd6abec10d4971be25d9c4f0424ff",
+  "answers": [
+   "packages/rtk-query-codegen-openapi/src/generate.ts::generateApi.generateEndpoint"
+  ],
+  "title": "respect optional request bodies",
+  "body": "The request-body arg was hardcoded to `required: true`, so every operation\nwith a request body generated a non-optional arg (`body: T`) even when the\nOpenAPI spec did not mark the body as required. Per the spec, `requestBody.required`\ndefaults to `false`, so these args should be optional (`body?: T`).\n\nUse `body.required ?? false` instead, mirroring how query/path params already\nuse `param.required`. Snapshots update accordingly: bodies not marked\n`required: true` now become optional, while bodies with `required: true`\n(e.g. petstore's `pet`) stay required."
+ },
+ {
+  "id": "cli_cli@47b1f03",
+  "repo": "cli/cli",
+  "commit": "93413be993cafa7348fd60b1ac5c4db027430a18",
+  "answers": [
+   "pkg/cmd/auth/login/login.go::NewCmdLogin",
+   "pkg/cmd/auth/login/login.go::loginRun",
+   "pkg/cmd/auth/shared/login_flow.go::Login",
+   "pkg/cmd/auth/shared/login_flow.go::LoginOptions"
+  ],
+  "title": "keep rejecting explicit expiring requests with a pasted token",
+  "body": "A pasted token can never be expiring, so asking for one together with\n`--with-token` stays an error. This covers the deprecated `--expiring`\nflag and `--no-expiring=false`, the new explicit way to ask for an\nexpiring token.\n\nAn explicit `--no-expiring=false` also forces the web flow again in\ninteractive mode, so the user cannot end up with a non-expiring token\nby choosing to paste one."
+ },
+ {
+  "id": "cli_cli@026b833",
+  "repo": "cli/cli",
+  "commit": "4be67a7009cd25fb24704b462e8a7f5dabba13f0",
+  "answers": [
+   "pkg/cmd/event/listen/listen.go::retryAfter"
+  ],
+  "title": "honor an HTTP date in Retry-After",
+  "body": "Retry-After can hold an HTTP date instead of a number of seconds. Such a\nvalue was treated as no delay, so a retry could come before the time the\nserver asked for."
+ },
+ {
+  "id": "mockito_mockito@bfab743",
+  "repo": "mockito/mockito",
+  "commit": "4f469c830b2f6ab0e1f061e9383aff2e6f9f8376",
+  "answers": [
+   "mockito-core/src/main/java/org/mockito/internal/debugging/LocationFactory.java::LocationFactory.createLocationFactory"
+  ],
+  "title": "Fall back to Throwable Location strategy on Android",
+  "body": "Works around an Android Runtime bug where StackWalker would fail to\ntraverse the stack if a stack frame involves java.lang.Proxy.\n\nDisables StackWalker for Android versions that do not yet include the\nfix in https://r.android.com/3548340.\n\nThis issue was also reported as https://github.com/linkedin/dexmaker/issues/190."
+ },
+ {
+  "id": "fmtlib_fmt@0fc3163",
+  "repo": "fmtlib/fmt",
+  "commit": "89a7f4a7ca354bf008d9810fc86bc06d97631dbc",
+  "answers": [
+   "include/fmt/chrono.h::formatter.format"
+  ],
+  "title": "Fix weekday and day of year when formatting year_month_day",
+  "body": "The year_month_day formatter only filled in tm_year, tm_mon and tm_mday,\nso specifiers that depend on the weekday or the day of the year (%a, %A,\n%u, %w, %j, %U, %W, %V, %G, %g) were formatted from zero-initialized\nfields, e.g. every date was printed as a Sunday. Compute tm_wday and\ntm_yday from the date before passing it to the tm formatter."
+ },
+ {
+  "id": "nestjs_nest@9d64973",
+  "repo": "nestjs/nest",
+  "commit": "54705dd83e1aa164ed9f718d155535566ff34e2f",
+  "answers": [
+   "packages/core/injector/injector.ts::Injector",
+   "packages/core/injector/injector.ts::Injector.getInstanceHost",
+   "packages/core/injector/injector.ts::Injector.loadInstance",
+   "packages/core/injector/injector.ts::Injector.resolveComponentHost",
+   "packages/core/injector/injector.ts::Injector.trackDurableDeferredLoad"
+  ],
+  "title": "do not rebuild marked durable instances in the failed context",
+  "body": "When a deferred load of a provider in a durable tree failed, the\ninstances built with its placeholder are rebuilt for the next context\nthat uses them. The context in which the load failed was rebuilding them\nas well when one of its own deferred loads asked for them again, which\nfor some graphs (a durable provider whose constructor throws and that\nreaches one of its dependents through a forward-referenced property)\nkept rebuilding the same providers without end.\n\nThe context in which such a load failed is now recorded, and it gets\nthe recorded error for the marked instances instead of building them\nagain. Later contexts still rebuild them."
+ },
+ {
+  "id": "google_gson@9578583",
+  "repo": "google/gson",
+  "commit": "66d9621ce87c04a5167ee04097694093b13b514c",
+  "answers": [
+   "gson/src/main/java/com/google/gson/internal/bind/JsonTreeReader.java::JsonTreeReader.skipValue"
+  ],
+  "title": "Small tweaks to fix Error Prone warnings.",
+  "body": "* Small tweaks to fix Error Prone warnings.\n\n* Add another suppression."
+ },
+ {
+  "id": "nestjs_nest@c214393",
+  "repo": "nestjs/nest",
+  "commit": "2d56a74cee8563685bb6fb2ecd85f01787e87720",
+  "answers": [
+   "packages/core/router/router-explorer.ts::RouterExplorer.applyHostFilter"
+  ],
+  "title": "reject controller hosts that are not strings or regexps",
+  "body": "A controller host list entry that is neither a string nor a regular\nexpression (for example an unset environment variable) was matched\nas is and accepted every host for that controller. The application\nnow fails at startup with a TypeError that names the entry."
+ },
+ {
+  "id": "gin-gonic_gin@9f598a3",
+  "repo": "gin-gonic/gin",
+  "commit": "c6ae2e69666a2b36203b29650ee75d172c725c66",
+  "answers": [
+   "tree.go::node.insertChild"
+  ],
+  "title": "catch-all conflicting wildcard",
+  "body": "* fix: catch-all conflicting wildcard\n\n* add: test cases\n\n* chore: update GitHub Actions configuration (#3792)\n\n- Change the cron schedule from `'0 17 * * 5'` to `\"0 17 * * 5\"` in the file `.github/workflows/codeql.yml`\n- Change the value of `language` from `['go']` to `[\"go\"]` in the file `.github/workflows/codeql.yml`\n- Change the value of `go-version` from `'^1.18'` to `\"^1.18\"` in the file `.github/workflows/gin.yml`\n- Add `1.21` to the list of `go` versions and change the value of `test-tags` in the file `.github/workflows/gin.yml`\n- Change the value of `if` condition from `matrix.go-version == '1.20.x'` to `matrix.go-version == '1.21.x'` in the file `.github/workflows/gin.yml`\n- Change the value of `on` from `'*'` to `\"*\"` in the file `.github/workflows/goreleaser.yml`\n- Change the name of the job from `name: Checkout` to `name: Checkout` in the file `.github/workflows/goreleaser.yml`\n- Change the name of the job from `name: Set up Go` to `name: Set up Go` in the file `.github/workflows/goreleaser.yml`\n- Change the value of `go-version` from `1.20` to `\"^1\"` in\n\n\n\n* chore(deps): bump github/codeql-action from 2 to 3 (#3806)\n\nBumps [github/codeql-action](https://github.com/github/codeql-action) from 2 to 3.\n- [Release notes](https://github.com/github/codeql-action/releases)\n- [Changelog](https://github.com/github/codeql-action/blob/main/CHANGELOG.md)\n- [Commits](https://github.com/github/codeql-action/compare/v2...v3)\n\n---\nupdated-dependencies:\n- dependency-name: github/codeql-action\n  dependency-type: direct:production\n  update-type: version-update:semver-major\n...\n\n\n\n\n* fix(sec): upgrade golang.org/x/crypto to 0.17.0 (#3832)\n\n* ci(lint): update tooling and workflows for consistency (#3834)\n\n* chore: update tooling and workflows for consistency\n\n- Update the version of a tool in the GitHub workflow from `v1.52.2` to `v1.55.2`\n\n\n\n* chore: refactor linter configuration in CI\n\n- Remove the `depguard` linter from the `.golangci.yml` configuration\n\n\n\n* ci: refine CI workflow and test configurations\n\n- Disable caching in the GitHub Actions workflow for `gin.yml`\n\n\n\n* refactor: refactor return logic in tree operations\n\n- Modify multiple return statements in `tree.go` to return a specific value instead of nothing\n\n\n\n---------\n\n\n\n* chore(deps): update dependencies to latest versions (#3835)\n\n* chore: update dependencies to latest versions\n\n- Update `sonic` library from `v1.9.1` to `v1.10.2`\n- Update `validator` library from `v10.16.0` to `v10.17.0`\n- Update `go-isatty` library from `v0.0.19` to `v0.0.20`\n- Update `go/codec`, `x/net`, and `protobuf` libraries to newer versions\n- Update `base64x` to a newer commit and add `iasm` library as an indirect dependency\n- Update `mimetype`, `cpuid`, `go-urn`, `x/arch`, `x/crypto`, and `x/sys` libraries to newer versions\n\n\n\n* ci: refactor CI workflows and improve robustness\n\n- Update GitHub Actions cache from v3 to v4 in the workflow configuration\n\n\n\n---------\n\n\n\n* wip: fix tests\n\n* wip: fix tests\n\n---------"
+ },
+ {
+  "id": "mockito_mockito@27eb8a3",
+  "repo": "mockito/mockito",
+  "commit": "9e5d449a78132385e75ff02d02c61e49cce374b6",
+  "answers": [
+   "mockito-core/src/main/java/org/mockito/Mockito.java::Mockito"
+  ],
+  "title": "Clarify `RETURNS_MOCKS` behavior with sealed abstract enums (Java 15+)",
+  "body": "Added documentation note explaining that since Java 15, abstract enums\nare declared sealed and cannot be mocked. Attempting to return a mock\nfor such types will throw MockitoException instead of returning null."
+ },
+ {
+  "id": "gin-gonic_gin@488f8c3",
+  "repo": "gin-gonic/gin",
+  "commit": "8e07d37c63e5536eb25f4af4c91eabeee4011fba",
+  "answers": [
+   "context.go::bodyAllowedForStatus"
+  ],
+  "title": "Use http.StatusContinue and http.StatusOK instead of hardcoded 100 and",
+  "body": "199 for the 1xx informational status range check, consistent with the\npattern already used in logger.go."
+ },
+ {
+  "id": "nlohmann_json@df27cc3",
+  "repo": "nlohmann/json",
+  "commit": "d11e89471bdf0223b4a97fbfb25d95e36c8cd91a",
+  "answers": [
+   "include/nlohmann/json.hpp::operator>=",
+   "single_include/nlohmann/json.hpp::operator>="
+  ],
+  "title": "Add scalar-on-left overloads for legacy discarded comparisons in C++20",
+  "body": "With JSON_USE_LEGACY_DISCARDED_VALUE_COMPARISON=1 and C++20, a scalar on\nthe left-hand side of <= or >= (e.g., `1 <= discarded`) yielded false\ninstead of the documented true. The C++20 legacy block only had member\noperators, which are only candidates when the basic_json is the left\noperand; for a scalar on the left, overload resolution picked the\ncandidate rewritten from operator<=>, which does not emulate the legacy\nbehavior. The C++17 branch already has scalar-on-the-left friend\noverloads for <= and >=; add the equivalent pair to the C++20 legacy\nblock.\n\nAdded a regression test to tests/src/unit-comparison.cpp covering all\nfour operand orders for both operators."
+ },
+ {
+  "id": "fmtlib_fmt@7852fc3",
+  "repo": "fmtlib/fmt",
+  "commit": "d45179c1e7092c6b0d46e4f400fa537377623398",
+  "answers": [
+   "include/fmt/format.h::size_padding.write_int",
+   "include/fmt/format.h::write_int"
+  ],
+  "title": "Fix out-of-range integers with the 'c' presentation type",
+  "body": "Formatting an integer with ':c' used the magnitude (abs_value) and never\nrange-checked, so negatives were mangled and out-of-range values silently\ntruncated. Copy the value as a character and report an error when it is out\nof range, treating all character types as unsigned for portability."
+ },
+ {
+  "id": "redis_redis@fbe66d3",
+  "repo": "redis/redis",
+  "commit": "55cdb03a82f1f179847364b309e27825dc2e6a98",
+  "answers": [
+   "src/sentinel.c::sentinelProcessHelloMessage"
+  ],
+  "title": "Fix Sentinel config-epoch update on DNS failure",
+  "body": "A temporary DNS resolution failure during a master configuration update\ncan leave a Sentinel with an outdated master address and an already\nupdated config-epoch, preventing subsequent configuration updates with\nthe same epoch.\n\nThis change:\n- Restores the previous config-epoch if\nsentinelResetMasterAndChangeAddress() fails\n- Only emits the +switch-master event and invokes the client\nreconfiguration script after a successful master address update\n- Adds a regression test to verify that the configuration can be applied\nafter DNS resolution recovers\n\n---------"
+ },
+ {
+  "id": "reduxjs_redux-toolkit@f0b37d3",
+  "repo": "reduxjs/redux-toolkit",
+  "commit": "04183264dd893dc65c3132a2cd508594211d96da",
+  "answers": [
+   "packages/toolkit/scripts/mangleErrors.mts::mangleErrorsPlugin.ThrowStatement",
+   "packages/toolkit/tsup.config.ts::setup"
+  ],
+  "title": "Fix `mangleErrorsPlugin` not preserving different error types",
+  "body": "- Resolved an issue where `mangleErrorsPlugin` did not preserve the original error constructor type. Previously, if a `TypeError` or any other custom error was thrown, the plugin would incorrectly transform it into a generic `Error`."
+ },
+ {
+  "id": "reduxjs_redux-toolkit@c89fce3",
+  "repo": "reduxjs/redux-toolkit",
+  "commit": "45a95cbe87a70ae0748a9a5d239754e51e1f874b",
+  "answers": [
+   "packages/toolkit/src/query/react/buildHooks.ts::buildHooks.useQuerySubscriptionCommonImpl"
+  ],
+  "title": "`useQuery` hook does not refetch after `resetApiState`",
+  "body": "* fix: useQuery hook does not refetch after resetApiState\n\n* Update packages/toolkit/src/query/tests/buildHooks.test.tsx\n\n* Try fixing flaky timeout test\n\n---------"
+ },
+ {
+  "id": "prometheus_prometheus@a61fde3",
+  "repo": "prometheus/prometheus",
+  "commit": "58719dfa42e58fc297744e8b782d20af1ef5ef75",
+  "answers": [
+   "discovery/kubernetes/service.go::Service.buildService",
+   "discovery/kubernetes/service.go::loadBalancerIPs"
+  ],
+  "title": "discovery/kubernetes: add __meta_kubernetes_service_loadbalancer_ips",
+  "body": "* discovery/kubernetes: add __meta_kubernetes_service_loadbalancer_ips\n\nExpose the load balancer IPs from status.loadBalancer.ingress as a\ncomma-separated __meta_kubernetes_service_loadbalancer_ips label, and\nrestore __meta_kubernetes_service_loadbalancer_ip to its original\nmeaning (spec.loadBalancerIP only). The singular label is now\ndocumented as deprecated.\n\n#19404 reused the singular label for the ingress IPs, which could hand\na comma-separated list to relabel configs that expect a single address.\n\n\n\n* discovery/kubernetes: wrap loadbalancer_ips in surrounding commas\n\nFollow the SD convention from discovery/README.md so anchored relabel\nregexes like `.*,ip,.*` match any position in the list. Empty ingress\nstill yields an empty label.\n\nTests: restore the empty-ingress LoadBalancer case, give the ingress\nfixture a distinct spec.loadBalancerIP so each label's source is\nchecked, and add a hostname-only ingress entry to cover the skip path.\n\n\n\n---------"
+ },
+ {
+  "id": "vuejs_core@b3ecee3",
+  "repo": "vuejs/core",
+  "commit": "e4d9e7ee52fef478722787a32cf9ab4b9e9728d5",
+  "answers": [
+   "packages/runtime-core/src/renderer.ts::traverseStaticChildren"
+  ],
+  "title": "update __vnode of static nodes when patching along the optimized path",
+  "body": "* fix(runtime-core):  update __vnode of static nodes when patching along the optimized path\n\n* [autofix.ci] apply automated fixes\n\n---------"
+ },
+ {
+  "id": "vuejs_core@a4708f3",
+  "repo": "vuejs/core",
+  "commit": "623bfb29a23c36bf935e7faefa64d1baa69d465c",
+  "answers": [
+   "packages/server-renderer/src/helpers/ssrRenderAttrs.ts::ssrRenderAttrs"
+  ],
+  "title": "use ssrRenderClass helper for className attribute",
+  "body": "fix https://github.com/vuejs/core/security/advisories/GHSA-5c3j-59mh-x5gj"
+ },
+ {
+  "id": "catchorg_Catch2@02d3304",
+  "repo": "catchorg/Catch2",
+  "commit": "77eca4e8196a1afb12656aabb41569df70ab23e8",
+  "answers": [
+   "src/catch2/internal/catch_clara.cpp::TokenStream.loadBuffer"
+  ],
+  "title": "Fix bug in TokenStream parser",
+  "body": "When presented with just '-' it would access the string at position [1]"
+ },
+ {
+  "id": "cli_cli@1f32814",
+  "repo": "cli/cli",
+  "commit": "46f1565c7f32772bc99abba1602d2919135b154e",
+  "answers": [
+   "internal/authflow/refresh.go::TokenRefresher.Refresh",
+   "internal/config/refreshable.go::AuthConfig.refreshCredentialForUser",
+   "internal/config/refreshable.go::accessTokenNeedsRefresh"
+  ],
+  "title": "avoid racing a stuck token refresh exchange",
+  "body": "Cap the token exchange request at two minutes, so a hung exchange does\nnot hold the refresh lock indefinitely. A timeout is reported as a\ntransient refresh failure.\n\nWhen waiting for the refresh lock times out, the lock most likely\nbelongs to a process stuck in its own exchange of the same refresh\ntoken. Keep using the current access token if it is valid for more than\ntwo minutes instead of spending the refresh token a second time, and\nrecord the outcome as lock_timeout_skipped."
+ },
+ {
+  "id": "gin-gonic_gin@09f8224",
+  "repo": "gin-gonic/gin",
+  "commit": "f75144a356e57c95bd21a048f0a40492dcdb33c5",
+  "answers": [
+   "context.go::Context.Copy"
+  ],
+  "title": "Add fullPath in context copy",
+  "body": "* fix: Add fullPath in context copy\n\n* Update context.go\n\n---------"
+ },
+ {
+  "id": "vuejs_core@7da6334",
+  "repo": "vuejs/core",
+  "commit": "90aecb1d21b7d029543e6dc4825c3d80dd769312",
+  "answers": [
+   "packages/runtime-core/src/rendererTemplateRef.ts::setRef"
+  ],
+  "title": "Revert \"fix(runtime-core): pause tracking when invoking function refs\"",
+  "body": "Reverts #14985 and restores dependency tracking inside function template refs.\nAs Evan clarified in #4084 and #4646, this is intentional behavior: function refs may run on each render, and their dependencies should be tracked because reactive state may determine which ref receives the value.\n#14985 caused #15039, while #15041 introduced downstream regressions in radix-vue. Reverting is the smallest compatibility-preserving fix."
+ },
+ {
+  "id": "prometheus_prometheus@ebb3374",
+  "repo": "prometheus/prometheus",
+  "commit": "1e794b83ad0d1df86c26fc607f87197734b9d9d9",
+  "answers": [
+   "tsdb/chunkenc/bstream.go::bstreamReader.readUvarint"
+  ],
+  "title": "tsdb/chunkenc: reject overflowing varints in bstreamReader.readUvarint",
+  "body": "readUvarint accepted a ten-byte varint whose last byte is greater than 1.\nThe shift for that byte is 63, so the extra bits were dropped and a\nwrong value was returned without an error. Return an error in that case,\nas encoding/binary does."
+ },
+ {
+  "id": "prometheus_prometheus@f0bf974",
+  "repo": "prometheus/prometheus",
+  "commit": "e7bb99b92a6a654accf904dade9bf19a9db58f1a",
+  "answers": [
+   "tsdb/chunks/head_chunks.go::repairLastChunkFile"
+  ],
+  "title": "tsdb/chunks: close head chunk file after repair read error",
+  "body": "* tsdb/chunks: close head chunk file after repair read error\n\n\n\n* tsdb/chunks: simplify repair close regression test\n\n\n\n* tsdb/chunks: isolate header read and close for testing\n\n\n\n---------"
+ },
+ {
+  "id": "cli_cli@610eb74",
+  "repo": "cli/cli",
+  "commit": "f45a69e0478b2dafd9343dbd2196249e3ad39e95",
+  "answers": [
+   "pkg/cmd/extension/command.go::NewCmdExtension"
+  ],
+  "title": "restore the runnable repo create hint",
+  "body": "Any flag makes gh repo create non-interactive, so the suggested\ngh repo create --hash-algorithm <alg> failed immediately without a\nvisibility flag. The plain interactive command already keeps the\nextension's object format when pushing an existing local repository."
+ },
+ {
+  "id": "nlohmann_json@a269794",
+  "repo": "nlohmann/json",
+  "commit": "ed8ba0201fe9ee3c6dcc97c92c93bab38faec2a1",
+  "answers": [
+   "include/nlohmann/detail/bit_ops.hpp::full_multiplication",
+   "single_include/nlohmann/json.hpp::full_multiplication"
+  ],
+  "title": "Use MSVC intrinsics for full multiplication",
+  "body": "* Use MSVC intrinsics for full multiplication\n\n\n\n* Fix formatting in unit-class_lexer\n\n\n\n* Address review feedback\n\n\n\n---------"
+ },
+ {
+  "id": "catchorg_Catch2@b0d0aa4",
+  "repo": "catchorg/Catch2",
+  "commit": "a3b67a3abecd40804fbd702982f67962dffcc8aa",
+  "answers": [
+   "src/catch2/catch_tostring.hpp::StringMaker.convert"
+  ],
+  "title": "Fix crash when stringifying pre 1970 dates on Windows",
+  "body": "`gmtime*` on Windows fails on dates pre 1970, and because we didn't\ncheck the return code, we would then pass invalid `tm` struct to\n`strftime` causing it to assert."
+ },
+ {
+  "id": "gin-gonic_gin@234a6d4",
+  "repo": "gin-gonic/gin",
+  "commit": "df2753778e7bc5c2dd559361cf0c97b2b313e9bb",
+  "answers": [
+   "response_writer.go::responseWriter.Hijack"
+  ],
+  "title": "refine hijack behavior for response lifecycle",
+  "body": "* feat: refine hijack behavior for response lifecycle and add tests\n\n- Clarify the error message for attempted hijack after response body data is written\n- Modify hijack behavior: allow hijacking after headers are written (for better websocket compatibility), but block hijacking after any body data is sent\n- Add comprehensive tests to validate allowed hijack after header write and disallowed hijack after body write\n\nfix https://github.com/gin-gonic/gin/issues/4372\n\n\n\n* test: use require for immediate test failure on errors\n\n- Replace assert with require for error checks to ensure test failures immediately halt execution\n\n\n\n* Update response_writer.go\n\n\n\n---------"
+ },
+ {
+  "id": "nestjs_nest@cd0bbd4",
+  "repo": "nestjs/nest",
+  "commit": "bbd6bd2b54f5de92af4184c9b9d8a181844c4fdf",
+  "answers": [
+   "packages/core/scanner.ts::DependenciesScanner",
+   "packages/core/scanner.ts::DependenciesScanner.insertController"
+  ],
+  "title": "warn when a controller is declared with transient scope",
+  "body": "Controllers are never injected, so a controller declared with\nScope.TRANSIENT is never constructed and its handlers run without\ntheir dependencies. The scanner now logs a warning that names the\ncontroller and the supported scopes. Nothing else changes."
+ },
+ {
+  "id": "mockito_mockito@63d1cd4",
+  "repo": "mockito/mockito",
+  "commit": "87a99dd87a4b1ca1ed356c4bd691bf01f8efec77",
+  "answers": [
+   "src/main/java/org/mockito/internal/stubbing/defaultanswers/ReturnsDeepStubs.java::ReturnsDeepStubs.answer",
+   "src/main/java/org/mockito/internal/stubbing/defaultanswers/ReturnsEmptyValues.java::ReturnsEmptyValues.returnValueFor"
+  ],
+  "title": "Return real empty optionals when using RETURN_DEEP_STUBS",
+  "body": "ReturnsDeepStubs now answers with true on Optional.isEmpty()\nwhen using RETURN_DEEP_STUBS.\nReturnsDeepStubs now returns real Optionals instead of mocks."
+ },
+ {
+  "id": "nlohmann_json@69874e4",
+  "repo": "nlohmann/json",
+  "commit": "a7d387a762762f833a8ccfb27f4aaa34475c0849",
+  "answers": [
+   "include/nlohmann/detail/input/binary_reader.hpp::binary_reader.get_ubjson_high_precision_number",
+   "single_include/nlohmann/json.hpp::binary_reader.get_ubjson_high_precision_number"
+  ],
+  "title": "Fix NUL bytes in UBJSON/BJData high-precision numbers",
+  "body": "* Fix NUL-terminated UBJSON and BJData high-precision payloads\n\n\n\n* Use English comments for the high-precision NUL fix\n\n\n\n* Track NUL bytes while reading high-precision payloads\n\n\n\n* Drop dates from code comments.\n\n\n\n* Report a NUL in a high-precision number where it is read\n\nReturn the parse error from the read loop so the byte offset points at the NUL, and drop the separate check after lexing.\n\n\n\n* Use fixed text for the high-precision NUL error\n\n2026-10-06: Use the known zero byte directly instead of formatting and concatenating it. Preserve the SAX token, error message, and byte offset.\n\n\n---------"
+ },
+ {
+  "id": "expressjs_express@55869f4",
+  "repo": "expressjs/express",
+  "commit": "af7cd90893f4619212e01f271fbaa10f3176fb33",
+  "answers": [
+   "lib/response.js::res.send"
+  ],
+  "title": "Added check to support Uint8Array in response sending",
+  "body": "Unified usage of ArrayBuffer.isView to comprehend Buffer and removed isView function check\n\n\n\nAdded Uint8Array test with encoding\n\nfix: added history.md entry"
+ },
+ {
+  "id": "apache_commons-lang@7fdd005",
+  "repo": "apache/commons-lang",
+  "commit": "7d667f4453d8c484f2ed146632db05130ce4610f",
+  "answers": [
+   "src/main/java/org/apache/commons/lang3/builder/EqualsBuilder.java::EqualsBuilder.Builder",
+   "src/main/java/org/apache/commons/lang3/builder/EqualsBuilder.java::EqualsBuilder.EqualsBuilder"
+  ],
+  "title": "Restore the default String reflection bypass in",
+  "body": "EqualsBuilder.builder().get()\n\nInitialize the default reflection bypass list in the shared constructor\nso both construction paths use String.equals() for recursive string\ncomparisons. This prevents incorrect equality results caused by cached\nhash codes or disabled reflective access.\n\nAdd regression tests covering both construction paths, accessibility\noverrides, lazy property resolution, custom bypass classes, and reset().\nCorrect the builder Javadoc and update the changelog."
+ },
+ {
+  "id": "mockito_mockito@a231205",
+  "repo": "mockito/mockito",
+  "commit": "f6a91a6a6138c776fa8b41ffb3fd078c64802044",
+  "answers": [
+   "mockito-core/src/main/java/org/mockito/internal/creation/bytebuddy/InlineDelegateByteBuddyMockMaker.java::InlineDelegateByteBuddyMockMaker.InlineSingletonMockControl.enable",
+   "mockito-core/src/main/java/org/mockito/internal/creation/bytebuddy/InlineDelegateByteBuddyMockMaker.java::InlineDelegateByteBuddyMockMaker.createSingletonMock"
+  ],
+  "title": "Fix StackOverflowError with AbstractList after using mockSingleton",
+  "body": "* Fix StackOverflowError when mocking after singleton mock is closed\n\nReplace WeakHashMap with a WeakIdentityMap that uses\nSystem.identityHashCode and == for key comparison. This avoids calling\ninstrumented hashCode()/equals() methods on mock instances during map\nlookups, which caused infinite recursion when mocking classes like\nAbstractList whose hashCode() invokes instrumented methods.\n\n* Update mockSingleton already registered exception message\n\n---------"
+ },
+ {
+  "id": "redis_redis@1a9eb05",
+  "repo": "redis/redis",
+  "commit": "d92afbeb85aa02e245fe534946b7f69a6c0898c0",
+  "answers": [
+   "src/t_hash.c::hgetexCommand",
+   "src/t_hash.c::hpersistCommand"
+  ],
+  "title": "Fix HPERSIST ignoring replicated/AOF persist of a field already expired by the local clock",
+  "body": "HPERSIST rejected a field as expired by this node's clock, also when applying\nthe master's stream or loading the AOF. A persist arriving at a replica after\nthe field's expiry time was dropped, leaving a field with a past TTL that is\nnever deleted (divergence), and one replayed from the AOF after that time was\nlost (data loss on restart). Present since HFE (#13209).\n\n- Skip the local-clock check for master/AOF commands (mustObeyClient()).\n- Propagate only the persisted fields, so a replica does not revive an\n  expired-but-not-yet-deleted one. New rewriteClientCommandRemoveArguments()\n  strips them in a single pass. HGETEX propagates only the updated fields too.\n- Optimize the slot allocation size once per command in the listpackEx branch."
+ },
+ {
+  "id": "reduxjs_redux-toolkit@7b26925",
+  "repo": "reduxjs/redux-toolkit",
+  "commit": "0a870ccd43b1ceb77875d6ae0cb1b3bc494c404c",
+  "answers": [
+   "packages/toolkit/src/query/core/buildThunks.ts::buildThunks.createQueryThunk"
+  ],
+  "title": "prevent `onQueryStarted` from triggering at end-of-list",
+  "body": "* fix(query): prevent onQueryStarted from triggering at end-of-list\n\n* test(query): add edge case tests for infinite query end-of-list skip"
+ },
+ {
+  "id": "axios_axios@ac5c335",
+  "repo": "axios/axios",
+  "commit": "23fd0a6a16a4879bc2601c867db0caa2ce178824",
+  "answers": [
+   "index.d.cts::axios.AxiosRequestConfig",
+   "index.d.ts::AxiosRequestConfig"
+  ],
+  "title": "make parseReviver context.source optional per ES2023 spec",
+  "body": "Per the TC39 proposal-json-parse-with-source, context.source is only\nset when the reviver is invoked on a primitive value (string, number,\nboolean, null). For object/array values, source is absent from the\ncontext object.\n\nChanged context?: { source: string } to context?: { source?: string }\nin both index.d.ts and index.d.cts."
+ },
+ {
+  "id": "google_gson@0109f45",
+  "repo": "google/gson",
+  "commit": "4dfae77af3d543bea2782f85a154cc070290f086",
+  "answers": [
+   "gson/src/main/java/com/google/gson/GsonBuilder.java::GsonBuilder.registerTypeAdapter",
+   "gson/src/main/java/com/google/gson/GsonBuilder.java::GsonBuilder.registerTypeHierarchyAdapter"
+  ],
+  "title": "issue#2436: Throw exception when registering adapter for Object or JsonElement",
+  "body": "* Code changes and tests for #2436 to throw exception when trying to register adapter for Object or JsonElement\n\n* #2436 - Updates to User guide & comments to indicate exception cases and fix for 7 test cases of Parameterized Type\n\n* #2436 - Fixes as per the review comments.\n\n* #2436 - Refactored as per latest review comments + throwing error message.\n\n* #2436 - added a clarifying comment in a positive test case.\n\n* #2436 - formatting and minor changes as per review.\n\n* Update gson/src/main/java/com/google/gson/GsonBuilder.java\n\n\n\n* Update gson/src/test/java/com/google/gson/GsonBuilderTest.java\n\n\n\n* Update gson/src/test/java/com/google/gson/GsonBuilderTest.java\n\n\n\n---------"
+ },
+ {
+  "id": "webpack_webpack@4cf0a55",
+  "repo": "webpack/webpack",
+  "commit": "2f2aa90aa50a06b8ca9071f21a9b1a716018e269",
+  "answers": [
+   "lib/javascript/syntax-compression-plugin.js::branchLists",
+   "lib/javascript/syntax-printer.js::createNodePrinter.joinsBody"
+  ],
+  "title": "keep a `?:` branch opening with an inlined call or `if` valid",
+  "body": "* fix(minify): keep a `?:` branch opening with an inlined call or `if` valid\n\nA branch became `?:` while its block kept its braces, printing\n`t?{a()&&b(),c()}:d()`. Both now agree on which statements join.\n\nAlso adds the regression case for #24470, fixed by #24356.\n\n\n* chore: combine the changesets of the `?:` branch fixes"
+ },
+ {
+  "id": "axios_axios@c918e85",
+  "repo": "axios/axios",
+  "commit": "694f1eca8cc3869e88b6434466f432b358962a42",
+  "answers": [
+   "lib/adapters/fetch.js::factory"
+  ],
+  "title": "set User-Agent header to match http adapter",
+  "body": "The fetch adapter was not setting a User-Agent header, causing requests\nto use Node.js's default 'node' user agent instead of 'axios/<version>'.\nThis mirrors the existing behavior in the HTTP adapter."
+ },
+ {
+  "id": "gin-gonic_gin@9c61295",
+  "repo": "gin-gonic/gin",
+  "commit": "ae15646aba14cd8245fbebd263cc7740c6789ef3",
+  "answers": [
+   "binding/binding.go::Default",
+   "binding/binding_nomsgpack.go::Default"
+  ],
+  "title": "Add support for RFC 9512: application/yaml",
+  "body": "* fix(binding): support application/yaml\n\nRFC 9512 defines application/yaml as the official YAML MIME type.\napplication/x-yaml is deprecated. In this commit, we ensure it is\nrecognized correctly in Content-Type.\n\n* fix(render): use application/yaml when rendering YAML\n\nAs per RFC 9512, application/x-yaml is now deprecated and applications\nshould use application/yaml. This commit fix the Content-Type header\nwhen rendering YAML."
+ },
+ {
+  "id": "axios_axios@a2390a5",
+  "repo": "axios/axios",
+  "commit": "fa01b9255d71e72599826428bc6c60f34994c6ce",
+  "answers": [
+   "index.d.cts::axios.AxiosStatic"
+  ],
+  "title": "correct isCancel type to narrow to CanceledError<T>",
+  "body": "* fix(index.d.cts): correct isCancel type to narrow to CanceledError<T> instead of Cancel\n\n* test(types): cover CJS isCancel narrowing\n\n* test(types): assert isCancel preserves generic\n\n---------"
+ },
+ {
+  "id": "apache_commons-lang@d2a73c5",
+  "repo": "apache/commons-lang",
+  "commit": "49036483a7765fddf71583c34ef59cee80605f5c",
+  "answers": [
+   "src/main/java/org/apache/commons/lang3/reflect/FieldUtils.java::FieldUtils.getDeclaredField",
+   "src/main/java/org/apache/commons/lang3/reflect/FieldUtils.java::FieldUtils.getField"
+  ],
+  "title": "Honor forceAccess for public fields on inaccessible types in FieldUtils",
+  "body": "Check the declaring class or interface when resolving fields by name.\nPublic fields declared by private or package-private types may require\nan accessibility override even when the fields themselves are public.\n\n\nand when forceAccess is false.\n\nAdd regression tests for declared and inherited fields, instance and\nstatic access, interface constants, and final fields."
+ },
+ {
+  "id": "mockito_mockito@37bb3e5",
+  "repo": "mockito/mockito",
+  "commit": "ef2fd6f8e12df2db9b1c3aef067c33f6fe2aba95",
+  "answers": [
+   "mockito-core/src/main/java/org/mockito/internal/creation/bytebuddy/SubclassBytecodeGenerator.java::SubclassBytecodeGenerator.mockClass"
+  ],
+  "title": "Fix metadata generation on GraalVM",
+  "body": "Avoids using the system loader on Graal, by always choosing\nan \"expensive\" class loadings strategy, if a Graal image code\nis discovered. In the compiled artifact, this will anyways not\neffectuate, so that this is not a problem on Graal when only\naffecting training runs.\n\n---------"
+ },
+ {
+  "id": "gin-gonic_gin@28e57f5",
+  "repo": "gin-gonic/gin",
+  "commit": "3cb30679b5e3021db16c776ed7e70d380586e9ce",
+  "answers": [
+   "binding/form_mapping.go::setByForm"
+  ],
+  "title": "Set default value for form fields",
+  "body": "- Use specified default value in struct tags when binding a request input to struct for validation, even if sent empty, not only when not sent at all.\n- Add string field to `TestMappingDefault` test case.\n- Add test case for not sent form field to default to the value specified via code.\n- Add test case for form field sent empty to default to the value specified via code.\n\nFixes: How to apply default value if empty value provided by client during model binding? #4042, #13042df, #a41721a"
+ },
+ {
+  "id": "apache_commons-lang@47f1006",
+  "repo": "apache/commons-lang",
+  "commit": "ebcb15f7a6f0d35e6280accad125d795efc4edc4",
+  "answers": [
+   "src/main/java/org/apache/commons/lang3/builder/MultilineRecursiveToStringStyle.java::MultilineRecursiveToStringStyle",
+   "src/main/java/org/apache/commons/lang3/builder/MultilineRecursiveToStringStyle.java::MultilineRecursiveToStringStyle.appendDetail",
+   "src/main/java/org/apache/commons/lang3/builder/MultilineRecursiveToStringStyle.java::MultilineRecursiveToStringStyle.reflectionAppendArrayDetail",
+   "src/main/java/org/apache/commons/lang3/builder/MultilineRecursiveToStringStyle.java::MultilineRecursiveToStringStyle.resetIndent",
+   "src/main/java/org/apache/commons/lang3/builder/MultilineRecursiveToStringStyle.java::MultilineRecursiveToStringStyle.spacer"
+  ],
+  "title": "Centralize indentation handling in MultilineRecursiveToStringStyle",
+  "body": "Extract repeated indentation logic into a private withIndent(Runnable)\nmethod that restores the previous indentation in a finally block.\n\nReuse indentation strings when resetting array and field separators.\n\nAdd a regression test for style reuse after an exception while\nformatting a nested array."
+ },
+ {
+  "id": "apache_commons-lang@9a86716",
+  "repo": "apache/commons-lang",
+  "commit": "2c90ce22ac3f73d8689dc685f8f9abb543689899",
+  "answers": [
+   "src/main/java/org/apache/commons/lang3/time/DateParser.java::DateParser.parse",
+   "src/main/java/org/apache/commons/lang3/time/FastDateFormat.java::FastDateFormat.parse",
+   "src/main/java/org/apache/commons/lang3/time/FastDateParser.java::FastDateParser.parse"
+  ],
+  "title": "[LANG-1854] Clarify Calendar validation during date parsing",
+  "body": "Document deferred field validation and exceptions raised while applying\nweek dates, including valid week dates with invalid time fields.\n\n\nFastDateFormat.\nAdd regression tests for both implementations."
+ },
+ {
+  "id": "cli_cli@1533816",
+  "repo": "cli/cli",
+  "commit": "2f28d66fec4786d7e0fe6e549407932b73435b81",
+  "answers": [
+   "pkg/cmd/event/client/client.go::eventClient.CreateSubscription",
+   "pkg/cmd/event/shared/subscription.go::SubscriptionLimitError"
+  ],
+  "title": "recognise the subscription limit error code",
+  "body": "Report a 422 carrying the `limit_exceeded` error item as the subscription\nlimit, with the advice on freeing a slot, instead of an invalid request.\nA 422 without the item is handled as before."
+ },
+ {
+  "id": "expressjs_express@7f04916",
+  "repo": "expressjs/express",
+  "commit": "4e12a728736735400c72035cd800b7f1a57ed2f5",
+  "answers": [
+   "lib/application.js::app._baseRoute",
+   "lib/application.js::app.all",
+   "lib/application.js::app.init"
+  ],
+  "title": "Revert \"fix behavior of multiple app.VERB for the same path\"",
+  "body": "This reverts commit 31b2e2d7b4774eed16a93f9a8a20a9967e91e524."
+ },
+ {
+  "id": "axios_axios@914bc26",
+  "repo": "axios/axios",
+  "commit": "0912bde937c9505ce5464d5b9c56b81d1edeab63",
+  "answers": [
+   "lib/helpers/progressEventReducer.js::progressEventReducer"
+  ],
+  "title": "clamp loaded to total for computable upload/download events",
+  "body": "* fix(progress): clamp loaded value to total in progress reducer\n\n* test(progress): cover out-of-order events in reducer clamp case\n\n* fix(progress): keep bytesNotified monotonic for out-of-order events\n\n---------"
+ },
+ {
+  "id": "gin-gonic_gin@8fb3136",
+  "repo": "gin-gonic/gin",
+  "commit": "674522db91d637d179c16c372d87756ea26fa089",
+  "answers": [
+   "binding/form_mapping.go::setTimeField"
+  ],
+  "title": "Revert \"fix(time): binding time with empty value (#4103)\"",
+  "body": "This reverts commit 674522db91d637d179c16c372d87756ea26fa089."
+ },
+ {
+  "id": "gin-gonic_gin@d4e4136",
+  "repo": "gin-gonic/gin",
+  "commit": "8790d08909fc4d193c6c787c9c72f3089168f411",
+  "answers": [
+   "binding/query.go::queryBinding.Bind"
+  ],
+  "title": "Revert \"fix(uri): query binding bug (#3236)\"",
+  "body": "This reverts commit 8790d08909fc4d193c6c787c9c72f3089168f411."
+ },
+ {
+  "id": "gin-gonic_gin@ad4f436",
+  "repo": "gin-gonic/gin",
+  "commit": "5826722a87cf5855fcc4b794cbef11612352771d",
+  "answers": [
+   "binding/form_mapping.go::BindUnmarshaler",
+   "logger.go::LoggerConfig"
+  ],
+  "title": "correct article usage in comments",
+  "body": "- Fix 'an url' to 'a URL' in logger.go comment\n- Fix 'an form' to 'a form' in binding/form_mapping.go comment\n- Improve grammar consistency in code documentation"
+ },
+ {
+  "id": "apache_commons-lang@b248756",
+  "repo": "apache/commons-lang",
+  "commit": "779702b502d3f35f8624f08fa50266acebb2aa2c",
+  "answers": [
+   "src/main/java/org/apache/commons/lang3/ClassUtils.java::ClassUtils.computeShortClassName"
+  ],
+  "title": "[LANG-1855] Optimize short class name computation and extend benchmarks",
+  "body": "Use a fast path for class names without dollar signs while retaining\nthe ClassValue cache and existing handling of nested classes.\n\nAdd regression coverage for cache reuse. Extend the existing JMH\nbenchmark to measure cache hits, forced misses, and the uncached\nfallback across eight class shapes. Keep reflection and class-loader\nsetup outside timed operations and document reproduction commands.\n\nVerify all 24 benchmark cases on Java 8 and Java 21 and pass the full\nMaven build. For String.class on Java 21, forced misses improve from\n222 to 73 ns/op and the fallback from 164 to 15.5 ns/op, with cache\nhits remaining approximately 1.1 ns/op."
+ },
+ {
+  "id": "redis_redis@d4dee56",
+  "repo": "redis/redis",
+  "commit": "9b4ed7877dad6da841b4103dab7c61bedb3345db",
+  "answers": [
+   "src/cluster_asm.c::asmImportRetry",
+   "src/cluster_asm.c::asmTask",
+   "src/server.c::processCommand"
+  ],
+  "title": "Fix crash when slot migration destination has a disk error",
+  "body": "Currently, if the ASM destination has a disk error (a failed BGSAVE or\nan AOF write/fsync error), it panics on the first write of the import.\n\nNow the import task fails instead and the source keeps the slot. The\ntask is retried once writes are accepted again."
+ },
+ {
+  "id": "webpack_webpack@040ff56",
+  "repo": "webpack/webpack",
+  "commit": "4cd85cf4003024acbf475d9e9f158d937b0825f8",
+  "answers": [
+   "bin/webpack.js::runCli"
+  ],
+  "title": "run an ECMAScript module CLI on Windows",
+  "body": "* fix(bin): run an ECMAScript module CLI on Windows\n\n* test: run the CLI executable test only on Node.js"
+ },
+ {
+  "id": "webpack_webpack@7274366",
+  "repo": "webpack/webpack",
+  "commit": "b49657cb1249e0c60fcc24a9d6d73cb1e52ddd70",
+  "answers": [
+   "lib/javascript/syntax-printer.js::createNodePrinter",
+   "lib/javascript/syntax-printer.js::createNodePrinter.printArguments"
+  ],
+  "title": "print a Babel default parameter once",
+  "body": "* fix(javascript): print a Babel default parameter once\n\nWhen the minifier inlined the callback returning an object, it printed\nthe object's function twice, and each print added the default it turns\nfrom Babel's `arguments` check into a parameter: `function(n=0,n=0)`.\nThe texts are now kept by declarator, so a second print replaces the first.\n\n\n\n* chore(changeset): shorten the default parameter entry"
+ },
+ {
+  "id": "fmtlib_fmt@c4927e6",
+  "repo": "fmtlib/fmt",
+  "commit": "4afd0e498e9e1dd68775cc52087df774a19c761f",
+  "answers": [
+   "include/fmt/format.h::allocator.allocate",
+   "include/fmt/format.h::allocator.deallocate",
+   "include/fmt/format.h::operator=.basic_memory_buffer.grow",
+   "include/fmt/format.h::size_padding.format_float",
+   "include/fmt/format.h::size_padding.write_fixed"
+  ],
+  "title": "Fix high-precision floating-point formatting",
+  "body": "* Fix trailing zeros in high-precision floating-point formatting\n\n* fix: preserve high-precision float digits and constexpr growth\n\n* Simplify constexpr allocation and precision tests"
+ },
+ {
+  "id": "nestjs_nest@e5480f6",
+  "repo": "nestjs/nest",
+  "commit": "2e4656efb7ec96e3c50b5d2e551f3b0c43ac1083",
+  "answers": [
+   "packages/platform-node/adapters/node-adapter.ts::NodeAdapter.useStaticAssets"
+  ],
+  "title": "end only the response when static setheaders throws",
+  "body": "serve-static calls the setHeaders option from a file system callback,\nwhere nothing caught a throw from it (e.g. a file name written into a\nheader unencoded). As with the ExpressAdapter, the error is now logged\nand that response destroyed, and a rejection of an async setHeaders is\nlogged."
+ },
+ {
+  "id": "apache_commons-lang@fc5b3f6",
+  "repo": "apache/commons-lang",
+  "commit": "a9ada1127047c2a95a3101acefe66bd4e69cdb36",
+  "answers": [
+   "src/main/java/org/apache/commons/lang3/builder/ReflectionToStringBuilder.java::ReflectionToStringBuilder.getExcludeFieldNames",
+   "src/main/java/org/apache/commons/lang3/builder/ReflectionToStringBuilder.java::ReflectionToStringBuilder.getIncludeFieldNames"
+  ],
+  "title": "Fix NullPointerException in",
+  "body": "getExcludeFieldNames() by returning null when the corresponding filter\nis unset or cleared"
+ },
+ {
+  "id": "catchorg_Catch2@53ddf37",
+  "repo": "catchorg/Catch2",
+  "commit": "029fe3b4609dd84cd939b73357f37bbb75bcf82f",
+  "answers": [
+   "src/catch2/matchers/catch_matchers_floating_point.cpp::WithinRelMatcher.describe"
+  ],
+  "title": "Use Catch::StringMaker for output in WithinRelMatcher",
+  "body": "The WithinRelMatcher does not listen to the precision specification; it just naively pipes to stringstream. If you specify the precision, that has no impact on the outputted values when the match fails.\n\nThis fix makes the WithinRelMatcher listen to the precision (https://github.com/catchorg/Catch2/blob/devel/docs/tostring.md#floating-point-precision) specified by: Catch::StringMaker<float>::precision"
+ },
+ {
+  "id": "prometheus_prometheus@a177947",
+  "repo": "prometheus/prometheus",
+  "commit": "cd592ae6ed8d8712ce3c3053c4e9ec4b58dd388f",
+  "answers": [
+   "tsdb/head_append_v2.go::headAppenderV2.appendFloat",
+   "tsdb/head_append_v2.go::headAppenderV2.appendFloatHistogram",
+   "tsdb/head_append_v2.go::headAppenderV2.appendHistogram"
+  ],
+  "title": "don't store start timestamps in chunks without st-storage",
+  "body": "* tsdb: don't store start timestamps in chunks without st-storage\n\nWithout EnableSTStorage, the head still passed each sample's start timestamp to\nthe chunk appenders. XOR2 and the ST-capable histogram encodings stored it, but\nthe WAL doesn't record it, so chunks differed before and after a WAL replay.\nTestHeadAppender_STStorage_Disabled only covered XOR, which never stores start\ntimestamps.\n\nDrop the start timestamp when a V2 sample enters the append batch, so the WAL,\nthe WBL and in-order and out-of-order chunks all see the same value. Extend the\ntest to ST-capable encodings, histograms and out-of-order samples.\n\n\n\n---------"
+ },
+ {
+  "id": "google_gson@a45c557",
+  "repo": "google/gson",
+  "commit": "5f2513a407793b4f9d5293f77414144e76041087",
+  "answers": [
+   "gson/src/main/java/com/google/gson/internal/bind/ArrayTypeAdapter.java::ArrayTypeAdapter.read"
+  ],
+  "title": "Improve ArrayTypeAdapter for Object[]",
+  "body": "* Improve ArrayTypeAdapter for Object[]\n\n* Fix typo in test method names"
+ },
+ {
+  "id": "gin-gonic_gin@3cb3067",
+  "repo": "gin-gonic/gin",
+  "commit": "cc4e11438cd6c0bcc632fe3492d3817dfa21c337",
+  "answers": [
+   "binding/form_mapping.go::setByForm"
+  ],
+  "title": "add array collection format in form binding",
+  "body": "* feat(form): add array collection format in form binding\n\n* feat(form): add array collection format in form binding\n\n* test(form): fix test code for array collection format in form binding"
+ },
+ {
+  "id": "fmtlib_fmt@3277767",
+  "repo": "fmtlib/fmt",
+  "commit": "9c19ea466408e1872fb26cfc734eab9e5490d9d2",
+  "answers": [
+   "include/fmt/ranges.h::range_formatter.parse"
+  ],
+  "title": "Fixup range formatting to match stdlib",
+  "body": "* Fixup range formatting to match stdlib\n\nfmt would format a range of characters with `{:s}`\nspec with surrounding quotes, whereas stdlib omits the quotes.\nThis patch drops the quotes.\n\n* update docs"
+ },
+ {
+  "id": "cli_cli@c95ce97",
+  "repo": "cli/cli",
+  "commit": "dc8f39b5ea0a4028c2f86eecc8094ee5c57f3cca",
+  "answers": [
+   "internal/config/refreshable.go::AuthConfig.refreshCredentialForUser"
+  ],
+  "title": "always record refresh telemetry and rename peer_refreshed",
+  "body": "Record the auth_token_refresh event from a deferred call so that every attempt\nthat reaches the lock is reported, even one that panics. Such attempts start\nwith the new incomplete outcome, and a failed configuration reload is still\nreported as reload_failed.\n\nRename the peer_refreshed outcome to already_fresh. A credential that no\nlonger needs a refresh under the lock may also come from a goroutine in the\nsame process or from a new login, not only from another gh process."
+ },
+ {
+  "id": "fmtlib_fmt@786e7b7",
+  "repo": "fmtlib/fmt",
+  "commit": "082322ffb97a456f28811b26cbeaa4a37660c45e",
+  "answers": [
+   "include/fmt/format.h::basic_fp.assign"
+  ],
+  "title": "Fix shortest formatting of x87 powers of two",
+  "body": "x87's explicit integer bit hid that their predecessor is closer, so some\nwere printed with too few digits to read back as the same value."
+ },
+ {
+  "id": "gin-gonic_gin@44d0dd7",
+  "repo": "gin-gonic/gin",
+  "commit": "49f45a542719df661bd71dd48f1595f0bc1ff6f7",
+  "answers": [
+   "binding/form_mapping.go::setWithProperType"
+  ],
+  "title": "Add pointer support for url query params (#3659)",
+  "body": "The pointer support in url query params (using []*Struct for binding query params) was previously available in Gin, but was removed in commit 0d50ce8 since there wasn't a test case for such a scenario, and so the case block was removed as a redundant one."
+ },
+ {
+  "id": "google_gson@e4f54f7",
+  "repo": "google/gson",
+  "commit": "004e7a4949e08b430e3c8996998ee5a17ff9423a",
+  "answers": [
+   "gson/src/main/java/com/google/gson/internal/bind/TypeAdapters.java::TypeAdapters.atomicLongArrayAdapter"
+  ],
+  "title": "Throw JsonSyntaxException instead of NPE for a null AtomicLongArray element",
+  "body": "Deserializing a JSON array with a null element into AtomicLongArray\n(e.g. [1,null,3]) called longValue() on the null returned by the element\nadapter, throwing a NullPointerException. Throw a JsonSyntaxException for the\nnull element, consistent with how the Long adapter reports malformed numbers.\nAdds a regression test."
+ },
+ {
+  "id": "redis_redis@0928bf7",
+  "repo": "redis/redis",
+  "commit": "51e28c2a724a2632c0c75f376c352cd8aee37e0e",
+  "answers": [
+   "src/server.c::addReplyCommandKeySpecs"
+  ],
+  "title": "Fix the panic message for an invalid find_keys key spec type",
+  "body": "addReplyCommandKeySpecs() printed begin_search_type in the panic for an\ninvalid find_keys_type. The branch is unreachable: built-in key specs\ncome from the generated command table, and module ones are checked by\nmoduleValidateCommandInfo(), so there's no test for it."
+ },
+ {
+  "id": "vuejs_core@35c3608",
+  "repo": "vuejs/core",
+  "commit": "7e554bf8975a6522cde00c261e8c6f1bffff1c24",
+  "answers": [
+   "packages/runtime-core/src/component.ts::createSetupContext",
+   "packages/runtime-core/src/component.ts::createSlotsProxyHandlers",
+   "packages/runtime-core/src/components/KeepAlive.ts::setup.sharedContext.deactivate",
+   "packages/runtime-core/src/helpers/renderSlot.ts::renderSlot"
+  ],
+  "title": "Revert \"fix(runtime-core): resolve kebab-case slot names from in-DOM template…\"",
+  "body": "This reverts commit 7e554bf8975a6522cde00c261e8c6f1bffff1c24."
+ },
+ {
+  "id": "nestjs_nest@5d86a18",
+  "repo": "nestjs/nest",
+  "commit": "d273340bde635bdfdc9688a5970869f3c62d3879",
+  "answers": [
+   "packages/core/helpers/handler-metadata-storage.ts::HandlerMetadata",
+   "packages/core/router/router-execution-context.ts::RouterExecutionContext.create",
+   "packages/core/router/router-execution-context.ts::RouterExecutionContext.getMetadata"
+  ],
+  "title": "drop a failed route's declared content type before filters",
+  "body": "When a route with @Header('Content-Type', ...) fails before its\nheaders are sent, the router now removes that type (and any declared\nlength) from the response before the exception filters run, as\nFastify's own error handler does. A custom filter that answers with an\nobject on a text/csv route then gets its JSON answer through on\nFastify, instead of a 500 for a payload Fastify cannot serialize, and\non Express it goes out as application/json instead of text/csv.\n\nBehaviour change: an exception filter no longer sees the route's own\nContent-Type on the response of a failed request, and a text answer\nfrom a filter on such a route gets the adapter's default type for a\nstring (text/plain on Fastify, text/html on Express)."
+ },
+ {
+  "id": "apache_commons-lang@f89ff18",
+  "repo": "apache/commons-lang",
+  "commit": "caf4ffe30f71abb0d3f5bb7ab9c00ae4a5447ff1",
+  "answers": [
+   "src/main/java/org/apache/commons/lang3/time/FastDatePrinter.java::FastDatePrinter",
+   "src/main/java/org/apache/commons/lang3/time/FastDatePrinter.java::FastDatePrinter.format"
+  ],
+  "title": "Always clone calendars before formatting and resolve their original",
+  "body": "instant before changing time zones. Delegate StringBuffer formatting\nto the Appendable path to retain calendar type and week settings.\n\nAdd regression tests for state preservation and overload consistency,\nupdate Javadoc and release notes, and make time resolution explicit\nin the existing DateFormatUtils test."
+ },
+ {
+  "id": "google_gson@866bc38",
+  "repo": "google/gson",
+  "commit": "cba6597f92f4bf71dcd6afbc01258d40d778ed38",
+  "answers": [
+   "gson/src/main/java/com/google/gson/internal/ConstructorConstructor.java::ConstructorConstructor.get",
+   "gson/src/main/java/com/google/gson/internal/ConstructorConstructor.java::ConstructorConstructor.hasStringKeyType",
+   "gson/src/main/java/com/google/gson/internal/ConstructorConstructor.java::ConstructorConstructor.newDefaultImplementationConstructor",
+   "gson/src/main/java/com/google/gson/internal/ConstructorConstructor.java::ConstructorConstructor.newMapConstructor",
+   "gson/src/main/java/com/google/gson/internal/bind/ObjectTypeAdapter.java::ObjectTypeAdapter.tryBeginNesting"
+  ],
+  "title": "Use LinkedHashMap as the default Map.",
+  "body": "* Use LinkedHashMap as the default Map.\n\nThe JDK and Android have had DoS protection at least as good as LinkedTreeMap for decades now.\n\n* Add a test for deserializing a null key in the list-of-entries encoding.\n\n* Fix 'unused' warnings.\n\n* Another 'unused' warning.\n\n* Respond to review comments.\n\n* Remove unused imports."
+ },
+ {
+  "id": "nlohmann_json@555ef48",
+  "repo": "nlohmann/json",
+  "commit": "d732d616badc771ab1e85876b3a9eb8191fdf4c0",
+  "answers": [
+   "include/nlohmann/detail/iterators/json_reverse_iterator.hpp::json_reverse_iterator.operator[]",
+   "single_include/nlohmann/json.hpp::json_reverse_iterator.operator[]"
+  ],
+  "title": "Fix reverse iterator subscript exception for objects",
+  "body": "* Fix reverse iterator subscript exception for objects\n\n\n\n* Add reverse iterator subscript tests and comment\n\n\n\n* Add primitive reverse iterator subscript tests\n\n\n\n---------"
+ },
+ {
+  "id": "cli_cli@877ea68",
+  "repo": "cli/cli",
+  "commit": "a058a31c0d0fa03abe868c09072bf2dedc49a28a",
+  "answers": [
+   "internal/config/refreshable.go::AuthConfig.refreshCredentialForUser",
+   "internal/config/refreshable.go::AuthConfig.removeCredentialForUser",
+   "internal/config/refreshable_telemetry.go::AuthConfig.recordRefreshAttempt",
+   "internal/config/refreshable_telemetry.go::refreshAttempt"
+  ],
+  "title": "report credential storage failures during token refresh",
+  "body": "When a refresh could not store the renewed credential, or could not\nremove a credential whose refresh token the server rejected, the user\ngot no indication of why gh kept failing, because callers of the\n\n\nSurface both failures as warnings that name the storage error, point\nto `gh auth login`, and mention sandboxes that may block writes to the\nsystem keyring or gh's configuration directory.\n\nMake the removal report failures accurately. For a credential read\nfrom the keyring, trust the delete error unless the secret was not\nfound, and re-read after a successful delete, since a dismissed Secret\nService prompt reports success without deleting anything. Keyring\nerrors stay ignored for plaintext credentials and for the non-expiring\nslot, where a missing record or an unavailable keyring makes them\nmeaningless.\n\nAdd a storage_error dimension (none, error or timeout) to the\nauth_token_refresh event, without the underlying error text, and\nreport rejected_remove_failed whenever the removal fails."
+ },
+ {
+  "id": "vuejs_core@e596378",
+  "repo": "vuejs/core",
+  "commit": "48613bb928fb9dbaec7824445f2647a0545e322b",
+  "answers": [
+   "packages/reactivity/src/computed.ts::ComputedRefImpl.notify",
+   "packages/reactivity/src/effect.ts::isDirty",
+   "packages/reactivity/src/effect.ts::refreshComputed"
+  ],
+  "title": "Revert \"fix: Revert \"fix(reactivity): self-referencing computed should refresh\"\"",
+  "body": "This reverts commit 35c760f82f749f7c6e3f9bfead8221ce498e892f."
+ },
+ {
+  "id": "redis_redis@9b4ed78",
+  "repo": "redis/redis",
+  "commit": "9d5cd8c2345b49430d598665cbe77b10626fce00",
+  "answers": [
+   "src/networking.c::writeToClient"
+  ],
+  "title": "Avoid extra full sync on ACK write error while replica applies buffered commands",
+  "body": "An ACK write can fail while the replica applies commands buffered during\nfull sync. Keep its upstream client alive, disable connection callbacks,\nand defer cleanup until locally received commands have been processed.\nThis preserves the applied offset for PSYNC and avoids an unnecessary\nfull sync when the primary no longer retains the discarded commands.\n\nInclude the regression that pauses buffer application, disconnects the\n\ndata."
+ },
+ {
+  "id": "catchorg_Catch2@e260288",
+  "repo": "catchorg/Catch2",
+  "commit": "7c2e1fb1b210cf1710549fd8b2df37d700b90178",
+  "answers": [
+   "src/catch2/internal/catch_compiler_capabilities.hpp::CATCH_INTERNAL_IGNORE_BUT_WARN"
+  ],
+  "title": "Allow disabling use of __builtin_constant_p in internal macros",
+  "body": "Turns out that even in GCC, the expression in `__builtin_cosntant_p`\ncan end up evaluated and side-effects executed. To allow users to\nwork around this bug, I added a configuration option to disable its\nuse in internal macros.\n\nRelated to #2925"
+ },
+ {
+  "id": "prometheus_prometheus@aba0698",
+  "repo": "prometheus/prometheus",
+  "commit": "e59f71427d748bcaf9fa42f9ec6f1877fdff445f",
+  "answers": [
+   "promql/durations.go::durationVisitor.calculateDuration"
+  ],
+  "title": "The rounded-millisecond check subsumes the seconds bound on both the",
+  "body": "positive and negative side, so the separate check and its comment are\nremoved. Also add the duration_expression fixture case for offset\nsample selection suggested in review."
+ },
+ {
+  "id": "mockito_mockito@74633b8",
+  "repo": "mockito/mockito",
+  "commit": "290a8e1d1061cdd9236a4cadf2f91cb4143d0b78",
+  "answers": [
+   "src/main/java/org/mockito/internal/creation/bytebuddy/InlineDelegateByteBuddyMockMaker.java::InlineDelegateByteBuddyMockMaker.prettifyFailure"
+  ],
+  "title": "Throw error when mocking sealed abstract enum",
+  "body": "Mockito can't mock abstract enums in Java 15 or later\nbecause they are now marked as sealed.\nSo Mockito reports that now with a better error message."
+ },
+ {
+  "id": "redis_redis@73407d8",
+  "repo": "redis/redis",
+  "commit": "3265c9f52ca35a0a8c8198073be947fb81a01b2a",
+  "answers": [
+   "src/cluster_legacy.c::clusterGetSlaveRank",
+   "src/cluster_legacy.c::clusterHandleSlaveFailover"
+  ],
+  "title": "Replicas with the same offset queue up for election",
+  "body": "In some cases, like read more than write scenario, the replication\noffset of the replicas are the same. When the primary fails, the\nreplicas have the same rankings (rank == 0). They issue the election at\nthe same time (although we have a random 500), the simultaneous\nelections may lead to the failure of the election due to quorum.\n\nIn clusterGetReplicaRank, when we calculates the rank, if the offsets\nare the same, the one with the smaller node name will have a better rank\nto avoid this situation.\n\nAdapt the regression test to the Redis cluster harness and wait for both\nreplicas to catch up before pausing their primary. Include the test fix\nfrom valkey-io/valkey#3164 (839d0c66980f85610869486e467a6b9f3ad1a83f).\nMatch the replica rank explicitly in the election log and check that the\ntwo ranks differ. The final primary can come from a later epoch.\n\n(cherry picked from commit 59aa00823c3691c50da452f2df2c4bc24e46696d)\n\n---------"
+ },
+ {
+  "id": "fmtlib_fmt@615acd8",
+  "repo": "fmtlib/fmt",
+  "commit": "b4ffa39b9994c961418406f47358791d89a5aa48",
+  "answers": [
+   "include/fmt/format.h::operator="
+  ],
+  "title": "Fix use-after-free in basic_memory_buffer move assignment",
+  "body": "operator= deallocates the destination's storage but leaves it pointing at\nthe freed block with a stale capacity and size. When the allocator doesn't\n\npointer rather than taking over the source's storage, so it writes to freed\nmemory and the destructor then frees the same block again.\n\nRestore the inline buffer after deallocating and before calling move()."
+ },
+ {
+  "id": "axios_axios@b072ee8",
+  "repo": "axios/axios",
+  "commit": "c918e85e91528da910836f0fa5c74ca3714daff1",
+  "answers": [
+   "index.d.cts::axios.AxiosRequestConfig"
+  ],
+  "title": "align cjs cancelToken types",
+  "body": "the import/esm types include `undefined` (ref:\nhttps://github.com/axios/axios/blob/v1.x/index.d.ts#L457)\n\nthis was added recently in #5560 - but only to `index.d.ts`,\nwhich can break type-checking in projects using a mixture\nof cjs and esm, when `exactOptionalPropertyTypes` is enabled,\nas it makes the request config types incompatible with eachother.\n\nyou can see an example of the type error / this patch resolving\nit on https://github.com/mnahkies/openapi-code-generator/pull/427"
+ },
+ {
+  "id": "nlohmann_json@c314cf8",
+  "repo": "nlohmann/json",
+  "commit": "b41228c227feb132b3816f0bc6fc86d62ed33944",
+  "answers": [
+   "include/nlohmann/json.hpp::json_value.destroy_walk"
+  ],
+  "title": "Fix the indentation of the destroy comment in json.hpp",
+  "body": "The comment block about destroying the tree without recursion was indented\none level too deep since #5835. make amalgamate reformatted it with astyle,\nleaving an unrelated diff in every branch. single_include is unchanged."
+ },
+ {
+  "id": "apache_commons-lang@5e08009",
+  "repo": "apache/commons-lang",
+  "commit": "3f9fa87070a4bc4faa095409312374239e528eb9",
+  "answers": [
+   "src/main/java/org/apache/commons/lang3/builder/AbstractReflection.java::AbstractReflection.toNoNullStringArray",
+   "src/main/java/org/apache/commons/lang3/builder/ReflectionToStringBuilder.java::ReflectionToStringBuilder.toStringExclude",
+   "src/main/java/org/apache/commons/lang3/builder/ReflectionToStringBuilder.java::ReflectionToStringBuilder.toStringInclude"
+  ],
+  "title": "Avoid repeated field name normalization in ReflectionToStringBuilder",
+  "body": "inclusion and exclusion. Add regression tests for unsorted names,\nduplicates, defensive copying, and legacy elements whose toString()\nreturns null."
+ },
+ {
+  "id": "apache_commons-lang@dcd9349",
+  "repo": "apache/commons-lang",
+  "commit": "13c0db5420d65ada9d4aa692cc25283b97e36467",
+  "answers": [
+   "src/main/java/org/apache/commons/lang3/reflect/MethodUtils.java::MethodUtils.getMatchingMethod"
+  ],
+  "title": "[LANG-1846] Prefer nearest superclass method declarations",
+  "body": "Resolve duplicate signatures to the nearest declaration and prefer\nnon-bridge methods while retaining distinct erased signatures.\n\nResolve equal-distance overloads using boxing requirements and parameter\nspecificity, rejecting unresolved ambiguity. Retain only the\nbest-distance\ncandidates in a single list.\n\nAdd regression cases and update Javadoc and release notes."
+ },
+ {
+  "id": "axios_axios@f2dc449",
+  "repo": "axios/axios",
+  "commit": "a501f100a774f8b382b0844fb7cdd168b90c4a31",
+  "answers": [
+   "lib/helpers/parseProtocol.js::parseProtocol"
+  ],
+  "title": "fix regex to require colon in protocol separator",
+  "body": "The regex used `(:?\\/\\/|:)` where `:?` was intended to be a\nnon-capturing group `(?:` but instead made the colon an optional\nliteral character. This caused URLs without a colon separator like\n`http//example.com` to incorrectly match and return `http` as the\n\nand optionally matches `//`, correctly rejecting malformed URLs."
+ },
+ {
+  "id": "fmtlib_fmt@2fc1b79",
+  "repo": "fmtlib/fmt",
+  "commit": "3e13da762f75269320e5b424c75d1e4744d2ea9f",
+  "answers": [
+   "include/fmt/chrono.h::codecvt_result",
+   "include/fmt/chrono.h::write_codecvt",
+   "include/fmt/chrono.h::write_encoded_tm_str",
+   "include/fmt/chrono.h::write_tm_str"
+  ],
+  "title": "Handle long localized time strings",
+  "body": "* Handle long localized time strings\n\n* Fix chrono regression warnings and formatting\n\n* Use the conversion buffer size directly in locale time formatting\n\n* Format the rebased conversion buffer declaration"
+ },
+ {
+  "id": "nlohmann_json@1937d89",
+  "repo": "nlohmann/json",
+  "commit": "8bb5be5eaa17522ffbbde8699fb9648c50d619f1",
+  "answers": [
+   "include/nlohmann/detail/view/lookup.hpp::count_members",
+   "single_include/nlohmann/json_view.hpp::count_members"
+  ],
+  "title": "Use existing object indexes in json_view count()",
+  "body": "* Use object indexes to skip unmatched prefixes when counting keys\n\n\n\n* Keep indexed count cases in the JSON view test suite\n\n\n\n* Split indexed count tests and guard little-endian image APIs\n\n\n\n* Fix the endian guard for the JSON view count image test\n\n\n\n* Reuse find_member when counting JSON view keys\n\n\n\n---------"
+ },
+ {
+  "id": "expressjs_express@1d97599",
+  "repo": "expressjs/express",
+  "commit": "e465624fd02bc27824249e3c673151055dac4c39",
+  "answers": [
+   "lib/router/index.js::Router._dispatch",
+   "lib/router/index.js::Router._options"
+  ],
+  "title": "The router has automatic handling of OPTIONS based on the registered",
+  "body": "routes, but if you make an OPTIONS request for an endpoint that does\nnot exist, then it will still return a 200 with nothing allowed.\nInstead, we can let the request move on down the middleware chain. This\nhas two benefits: first, if the route was not defined and no other\nmiddleware handles it, it will return with a 404. Secondly, if multiple\nrouters are used and a later one has the route or a custom OPTIONS\ndefined, the first router will not respond incorrectly."
+ },
+ {
+  "id": "fmtlib_fmt@011e5a9",
+  "repo": "fmtlib/fmt",
+  "commit": "0fc31633e7d53ac895ae0a688b83b7d44f0b0c1f",
+  "answers": [
+   "include/fmt/chrono.h::tm_writer.iso_year_weeks"
+  ],
+  "title": "Fix ISO week number and year for negative years",
+  "body": "iso_year_weeks computed the weekday of December 31 with truncating\ndivision and a remainder that is negative for negative years, so it\nreturned the wrong number of ISO weeks for years before year 0. As a\nresult %V and %G/%g were wrong around the start and end of such years,\ne.g. 1 January of year -1 was formatted as week 52 of year -2 instead\nof week 53, and 31 December of year -2 as week 1 of year -1.\n\nUse floored division and a non-negative remainder."
+ },
+ {
+  "id": "reduxjs_redux-toolkit@ab346b9",
+  "repo": "reduxjs/redux-toolkit",
+  "commit": "d2bbb8d0bd0cc7d491e3f2155da96076c18682da",
+  "answers": [
+   "packages/toolkit/src/query/createApi.ts::CreateApiOptions"
+  ],
+  "title": "incorrect position of keepUnusedDataFor for two scenarios",
+  "body": "* fix: incorrect position of keepUnusedDataFor for two scenarios\n\n* fix: syntax issue\n\n* fix: add a missing import for page \"Cache Behavior\"\n\n* fix: resolve conflict"
+ },
+ {
+  "id": "prometheus_prometheus@02e7eb9",
+  "repo": "prometheus/prometheus",
+  "commit": "6ef37758b225b308ad7966bc95b3b6f3d2e22d8f",
+  "answers": [
+   "promql/engine.go::detectHistogramStatsDecoding"
+  ],
+  "title": "only skip histogram buckets for operations known not to need them",
+  "body": "* fix(PromQL): only skip histogram buckets for operations known not to need them\n\n\n\n* test(PromQL): check that skipping histogram buckets does not change query results\n\n\n\n* fix(PromQL): do not skip histogram buckets when adding or subtracting histograms\n\n\n\n* test(PromQL): add test suite cases for skipping histogram buckets\n\n\n\n* perf(PromQL): skip histogram buckets below info\n\n\n\n* Revise comments according to review\n\n\n\n* Update promql/engine.go\n\n\n\n\n* Affirm empty cases\n\n\n\n---------"
+ },
+ {
+  "id": "prometheus_prometheus@1e227c9",
+  "repo": "prometheus/prometheus",
+  "commit": "20e94e8b54b2cf608ed46bf76858bbebce9afdee",
+  "answers": [
+   "tsdb/agent/db_append_v2.go::appenderV2.bestEffortAppendSTZeroSample",
+   "tsdb/head_append_v2.go::headAppenderV2.bestEffortAppendSTZeroSample"
+  ],
+  "title": "tsdb, agent: give the start-timestamp zero sample its start timestamp",
+  "body": "* tsdb, agent: give the start-timestamp zero sample its start timestamp\n\nWith EnableSTAsZeroSample, the head and the agent wrote the zero sample with a\nstart timestamp of 0, while the samples that follow carry the series' start\ntimestamp. Under XOR2 that change after the first sample makes every later\nsample in the chunk encode a start timestamp, making the chunk about three\ntimes bigger.\n\nWrite the zero sample with st as its start timestamp too. PromQL treats a\nstart timestamp equal to the sample timestamp like an unset one when detecting\nresets, so query results don't change.\n\n\n\n---------"
+ },
+ {
+  "id": "apache_commons-lang@3e6ced9",
+  "repo": "apache/commons-lang",
+  "commit": "68c31c07ddcc03e970e59ef054715839211e714c",
+  "answers": [
+   "src/main/java/org/apache/commons/lang3/builder/ReflectionToStringBuilder.java::ReflectionToStringBuilder.reflectionAppendArray",
+   "src/main/java/org/apache/commons/lang3/builder/ToStringStyle.java::ToStringStyle.appendArrayDetail",
+   "src/main/java/org/apache/commons/lang3/builder/ToStringStyle.java::ToStringStyle.appendDetail",
+   "src/main/java/org/apache/commons/lang3/builder/ToStringStyle.java::ToStringStyle.reflectionAppendArrayDetail"
+  ],
+  "title": "Fix cyclic object array formatting in ReflectionToStringBuilder",
+  "body": "Share cycle detection and element formatting between reflected and\nexplicitly appended object arrays. Avoid extra nesting with SIMPLE_STYLE\nand NO_CLASS_NAME_STYLE while preserving custom formatting overrides.\n\nAdd regression tests for direct and indirect cycles, nested builders,\nand delegation between array formatting methods."
+ },
+ {
+  "id": "catchorg_Catch2@49d79e9",
+  "repo": "catchorg/Catch2",
+  "commit": "33e6fd217aee285eca97bef175df716264088b8a",
+  "answers": [
+   "src/catch2/internal/catch_run_context.cpp::GeneratorTracker.close",
+   "src/catch2/internal/catch_test_case_tracker.cpp::SectionTracker.isComplete"
+  ],
+  "title": "Fix section filtering to make sense",
+  "body": "Specifically, this commit makes the `-c`/`--section` parameter\nstrictly ordered and hierarchical, unlike how it behaved before,\nwhich was a huge mess -- see #3038 for details."
+ },
+ {
+  "id": "reduxjs_redux-toolkit@dae57f9",
+  "repo": "reduxjs/redux-toolkit",
+  "commit": "e7a8b318df28aaf50ced1e65cd4636b7508263b2",
+  "answers": [
+   "packages/toolkit/src/autoBatchEnhancer.ts::autoBatchEnhancer",
+   "packages/toolkit/src/autoBatchEnhancer.ts::createRafWithFallbackTimer"
+  ],
+  "title": "Fix `cancelAnimationFrame` ReferenceError in the autoBatch raf fallback",
+  "body": "The raf strategy captured window.requestAnimationFrame but called the bare cancelAnimationFrame global. When a test environment like happy-dom deletes window globals on teardown, an already-scheduled raf callback threw. Capture cancelAnimationFrame the same way."
+ },
+ {
+  "id": "catchorg_Catch2@df04df9",
+  "repo": "catchorg/Catch2",
+  "commit": "f2320724a74f95d83f8c259e1a96cf2cd9a1d6aa",
+  "answers": [
+   "conanfile.py::CatchConan.package_info"
+  ],
+  "title": "fix cmake_target_name of Catch2::Catch2.",
+  "body": "The \"Catch2 without default main\" target is currently unspecified in\nConan, and defaults to catch2::catch2base. This commit switches it back\nto Catch2::Catch2, as specified in the docs."
+ },
+ {
+  "id": "vuejs_core@164460a",
+  "repo": "vuejs/core",
+  "commit": "eb89e935a771ab7fc3f8e67a82bc8fc7ea28bdaa",
+  "answers": [
+   "packages/runtime-core/src/apiDefineComponent.ts::DefineComponent",
+   "packages/runtime-core/src/componentPublicInstance.ts::ComponentPublicInstance",
+   "packages/runtime-core/src/componentPublicInstance.ts::CreateComponentPublicInstanceWithMixins"
+  ],
+  "title": "don't constrain component $el type to Element",
+  "body": "`$el`'s type param (`TypeEl`) lives in `@vue/runtime-core`, which is\nrenderer-agnostic, yet it's constrained to the DOM `Element` interface.\nCustom renderers (TUI, canvas, native, …) have host nodes that aren't DOM\n`Element`s, so they can't type `$el` without laundering through `& Element`.\n\nRelax the `TypeEl` bound to unconstrained (default stays `any`): DOM\nelements still qualify, non-DOM host nodes now do too. Backward compatible —\nit only widens accepted inputs."
+ },
+ {
+  "id": "reduxjs_redux-toolkit@322c01a",
+  "repo": "reduxjs/redux-toolkit",
+  "commit": "25f8c38c8039c9885a7d2586fdca5066692be91e",
+  "answers": [
+   "packages/toolkit/src/query/react/buildHooks.ts::buildHooks.UnsubscribePromiseRef",
+   "packages/toolkit/src/query/react/buildHooks.ts::buildHooks.unsubscribePromiseRef",
+   "packages/toolkit/src/query/react/buildHooks.ts::buildHooks.usePromiseRefUnsubscribeOnUnmount"
+  ],
+  "title": "Reinstate lazy queries after preserved effects restart",
+  "body": "* fix: reinstate lazy queries after effect restart\n\n* Type the unsubscribe ref structurally so the ref can be cleared under React 18 types\n\n---------"
+ },
+ {
+  "id": "vuejs_core@11ec51a",
+  "repo": "vuejs/core",
+  "commit": "5cf0097f333ae6230cf30052361e88b8637d2b02",
+  "answers": [
+   "packages/compiler-core/src/transforms/transformExpression.ts::processExpression"
+  ],
+  "title": "Revert \"fix(compiler-core): correctly handle ts type assertions in expression…\"",
+  "body": "This reverts commit e6544ac292b5b473274f87cdb83ebeac3e7e61a4."
+ },
+ {
+  "id": "axios_axios@afca61a",
+  "repo": "axios/axios",
+  "commit": "d8165e9f2c4a73176a372d5d84f43c5fd166026b",
+  "answers": [
+   "lib/adapters/http.js::setProxy"
+  ],
+  "title": "clear stale header on redirect when target is no-proxy",
+  "body": "* fix: clear stale header on redirect when target is no-proxy or a different proxy\n\n* fix: testing issues\n\n* fix: case sensetivity\n\n* fix: feedback from cubic\n\n* chore: final fixes after full review pass"
+ },
+ {
+  "id": "axios_axios@ad68e1a",
+  "repo": "axios/axios",
+  "commit": "2a51828213128691d2e37502b5eb2cf4965a737d",
+  "answers": [
+   "lib/adapters/http.js::onFinished"
+  ],
+  "title": "honor timeout during connect without redirects",
+  "body": "* fix(http): honor connect timeout without redirects\n\n* fix(http): consolidate native timeout cleanup\n\n---------"
+ },
+ {
+  "id": "nestjs_nest@1304c5a",
+  "repo": "nestjs/nest",
+  "commit": "fedfb9dc305c7d8b549cc3d8f730ac30bc59473b",
+  "answers": [
+   "packages/core/injector/compiler.ts::ModuleCompiler.compile"
+  ],
+  "title": "keep forward-referenced imports of dynamic modules in order",
+  "body": "Since a forward reference to a module is resolved once, compiling it\nawaited the resolved module even when it was not a promise. That extra\nstep made a forwardRef() entry in the imports of a dynamic module reach\nthe container after the entries listed after it, so its middleware was\nmounted after theirs when they share a distance from the root module.\n\nThe resolved module is now awaited only when it is a promise, which\ngives such an entry its place in the list again, as before 12.5.0."
+ },
+ {
+  "id": "google_gson@4e65e6a",
+  "repo": "google/gson",
+  "commit": "6010131366fa3f72c3f07151bff6d1c4e1a7f6e0",
+  "answers": [
+   "gson/src/main/java/com/google/gson/FieldNamingStrategy.java::FieldNamingStrategy.translateName",
+   "gson/src/main/java/com/google/gson/internal/bind/ReflectiveTypeAdapterFactory.java::ReflectiveTypeAdapterFactory.getFieldNames"
+  ],
+  "title": "Give FieldNamingStrategy the ability to return multiple String names",
+  "body": "* Give FieldNamingStrategy the ability to return multiple String names\n\n* Fixed formatting violations\n\n* Code review changes\n\n- Changed fieldName to be added first to the fieldName list\n- test which verifies that when 'alternate names' are configured they don't affect serialization, and only affect deserialization\n- Updated translateToAlternateNames JavaDoc to refer it works like SerializedName#alternate()\n\n* Removed usage of Stream.concat\n\nCheck Android compatibility test fails when using Stream.concat, switched to traditional Java method.\n\n* Code Review Changes\n\n1. Renamed badname to primary-name\n2. Added test deserializing TranslateName with translateToAlternateNames\n\n* Fixed typo\n\n* added @since $next-version$ to translateToAlternateNames method\n\n* Renamed translateToAlternateNames to alternateNames\n\n* Merged the code with and without the SerializedName annotation\n\n* Improved FieldNamingStrategy JavaDoc for the alternateNames method.\n\n* Added special handling for annotation without alternate names\n\n* Moved Collections.singletonList block to apply to both cases\n\n* Update gson/src/main/java/com/google/gson/FieldNamingStrategy.java\n\n\n\n* Update gson/src/main/java/com/google/gson/internal/bind/ReflectiveTypeAdapterFactory.java\n\n\n\n* Update gson/src/test/java/com/google/gson/functional/NamingPolicyTest.java\n\n\n\n* Update gson/src/test/java/com/google/gson/functional/NamingPolicyTest.java\n\n\n\n* Update gson/src/test/java/com/google/gson/functional/NamingPolicyTest.java\n\n\n\n---------"
+ },
+ {
+  "id": "google_gson@1fa9b7a",
+  "repo": "google/gson",
+  "commit": "b7d59549188867deb42e46073fb38735a5beda1c",
+  "answers": [
+   "gson/src/main/java/com/google/gson/stream/JsonReader.java::JsonReader.nextInt",
+   "gson/src/main/java/com/google/gson/stream/JsonReader.java::JsonReader.nextLong"
+  ],
+  "title": "Validate that strings being parsed as integers consist of ASCII characters",
+  "body": "* Validate that strings being parsed as integers consist of ASCII characters.\n\nThis is technically an incompatible change, although it is unlikely that\nanyone will be affected by it. It also fixes a minor security issue.\n\nFixes https://github.com/google/gson/issues/2994.\n\n* Verify that `Integer.parseInt` does accept non-ASCII digits.\n\n* Move validation outside try/catch.\n\nSuggested by @Marcono1234."
+ },
+ {
+  "id": "google_gson@169bb7a",
+  "repo": "google/gson",
+  "commit": "4b46b6ce6c175d0742a6f9f813219053fb5e36c3",
+  "answers": [
+   "gson/src/main/java/com/google/gson/internal/bind/TypeAdapters.java::TypeAdapters",
+   "gson/src/main/java/com/google/gson/internal/bind/TypeAdapters.java::TypeAdapters.read"
+  ],
+  "title": "Only deserialize `InetAddress` from numeric IP addresses.",
+  "body": "* Only deserialize `InetAddress` from numeric IP addresses.\n\nWhen *serializing* `InetAddress`, we serialize the numeric form, like\n`\"127.0.0.1\"` or `\"0:0:0:0:0:0:0:1\"`. Because of historic deficiencies in the\nJava API, Gson uses a method that deserializes these forms, but also host names\nlike `\"localhost\"`. Resolving names like that can be expensive, and given that\nthe canonical serial form is numeric, Gson should not do it by default.\n\nGoogle has many thousands of internal tests that rely directly or indirectly on\nGson. We ran them all with a changed version of Gson that produced an exception\non deserializing *any* non-null string to an `InetAddress`, even a numeric\none. No tests failed. So apparently Google's giant source base has zero\noccurrences of deserializing an `InetAddress` with Gson. If, however, you do\nhave code that does that, and if it does rely on being able to accept host\nnames, you can set the new system property `gson.allowDnsInetAdress` to `true`\nto restore the previous behaviour.\n\n* Small AI fixes.\n\n* Older Java versions don't support static fields in anonymous classes.\n\n* Fix silly naming mistake."
+ },
+ {
+  "id": "redis_redis@531119a",
+  "repo": "redis/redis",
+  "commit": "73407d8d862f3b2f62b545df558e9c13abf05523",
+  "answers": [
+   "src/function_lua.c::luaRegisterFunctionReadNamedArgs"
+  ],
+  "title": "Fix memory leak when redis.register_function gets a named argument twice",
+  "body": "The names of all arguments may be given in any mixture of upper and\nlower case. It is possible to have both `description` and `DESCRIPTION`\nin a table passed to `redis.register_function`. On encountering the\nsecond of these, the corresponding value would be overwritten and the\noriginal value not freed. This also applied to `function_name` and\n`callback`.\n\nFree the previous value when a key repeats. The last value encountered\nstill wins. Rejecting duplicate arguments would prevent some existing\nlibraries from being reloaded from an RDB file.\n\nA test was added to register a function with 2 values for each of the\nthree affected arguments, and to check the function name, result of\ncalling the `callback`, and `description`. The test relies on the test\nsuite’s leak checks for cleanup."
+ },
+ {
+  "id": "axios_axios@7b3369a",
+  "repo": "axios/axios",
+  "commit": "b0771a3c3e6f2bcefd4168f64cf24e454a7fb77a",
+  "answers": [
+   "lib/helpers/resolveConfig.js::resolveConfig"
+  ],
+  "title": "clear RN FormData content type",
+  "body": "* fix: clear RN FormData content type\n\n* docs: add React Native FormData release note\n\n---------"
+ },
+ {
+  "id": "fmtlib_fmt@c07e2aa",
+  "repo": "fmtlib/fmt",
+  "commit": "2d4d8a13c2b48e598020089f9003c3da0f2802e5",
+  "answers": [
+   "include/fmt/std.h::formatter.format",
+   "include/fmt/std.h::formatter.write"
+  ],
+  "title": "Disable std::exception_ptr and nested_exception formatters when exceptions are disabled.",
+  "body": "Fixes building with Clang 20 and older with -fno-exceptions, which treats\ntry/catch usage as an error."
+ },
+ {
+  "id": "mockito_mockito@10b31ba",
+  "repo": "mockito/mockito",
+  "commit": "83e305ea742517113036d4a8d8d1d679e8e24b84",
+  "answers": [
+   "mockito-core/src/main/java/org/mockito/internal/configuration/DefaultDoNotMockEnforcer.java::DefaultDoNotMockEnforcer.checkTypeForDoNotMockViolation"
+  ],
+  "title": "Include custom @DoNotMock annotation details in the violation message",
+  "body": "DefaultDoNotMockEnforcer only appended the reason when the type is\nannotated with Mockito's own @DoNotMock. Custom annotations that are\nmatched by name (FQN ending with \"org.mockito.DoNotMock\") produced a\nmessage without any of the annotation's attributes, which made it\nharder to understand why a type can't be mocked.\n\nThe message now appends the annotation's toString(), so attributes\nsuch as reason are visible, mirroring the behavior of the built-in\nannotation."
+ },
+ {
+  "id": "reduxjs_redux-toolkit@9af97ca",
+  "repo": "reduxjs/redux-toolkit",
+  "commit": "3615d1ae680690727edc148c8bd0dbe1f2fa215c",
+  "answers": [
+   "packages/toolkit/src/query/fetchBaseQuery.ts::fetchBaseQuery",
+   "packages/toolkit/src/query/utils/signals.ts::timeoutSignal"
+  ],
+  "title": "use a normal Error when DOMException isn't available",
+  "body": "* use a normal Error when DOMException isn't available\n\n* fix instanceof check\n\n* sometimes DOMExceptions aren't Errors, apparently\n\n* account for undefined DOMException"
+ },
+ {
+  "id": "webpack_webpack@5ea53ea",
+  "repo": "webpack/webpack",
+  "commit": "5aea5eeffbfe94e55d287eb3be7f1e46a65b1cf2",
+  "answers": [
+   "lib/entry/DynamicEntryPlugin.js::DynamicEntryPlugin.apply",
+   "lib/watch/Incremental.js::Incremental.addRootDependencies",
+   "lib/watch/Incremental.js::Incremental.retainEntryDependency"
+  ],
+  "title": "keep a function entry's dependency only for the same layer",
+  "body": "* fix(watch): tell an absent entry layer from the layer named \"undefined\"\n\n* fix(watch): drop the copied entry connection when its layer changes\n\n* fix(watch): key a function entry's dependencies by name and request without a separator\n\n* chore: shorten the watch graph reuse changeset"
+ },
+ {
+  "id": "nlohmann_json@c119aea",
+  "repo": "nlohmann/json",
+  "commit": "bf1d9299d6a98912ef476b2d121b3b98a6f0604f",
+  "answers": [
+   "include/nlohmann/detail/conversions/to_json.hpp::external_constructor.construct",
+   "include/nlohmann/detail/conversions/to_json.hpp::external_constructor.construct_moving",
+   "single_include/nlohmann/json.hpp::external_constructor.construct",
+   "single_include/nlohmann/json.hpp::external_constructor.construct_moving"
+  ],
+  "title": "Keep only the first of repeated keys when building an object from a compatible map (#6106)",
+  "body": "* Keep only the first of repeated keys when building an object from a compatible map (#6106)\n\n\n\n* Silence CI warnings in the duplicate-key fix\n\nclang-tidy rejects the nested conditional operator in object_range_kind,\nnvcc fails with an internal error on the function-local hash/equality\nfunctor classes, and GCC 16's -Weffc++/-Wnoexcept reject the test key\nfixture and the unordered_set functors. Compute the range kind with a\npartial specialization instead, move the functors to member class\ntemplates, mark the comparison operators noexcept, and give the fixture's\nstring member a default initializer.\n\n\n\n* Never name std::hash in the hashable-key check on VS 2015\n\nVS 2015's std::hash primary template static_asserts when it is\ninstantiated with a key type it cannot hash, so naming it inside\nis_detected is a hard error (C2338), not a substitution failure. Keep\nthe emplace_new_key gate, but define the detect_std_hash_t\nspecialization of detect_hashable_object_key only for other compilers,\nso the check reports not hashable on VS 2015 and the kind-2 path, the\nobject type's own linear key check, drops repeated keys. That path is\ncorrect for every key type; the hash table is only an optimization.\n\n\n\n* Use std::forward for the member cast in construct_range\n\nThe static_cast<decltype(member)&&> spellings in the two new\nconstruct_range overloads crash nvcc 11.8's EDG frontend\n(cp_gen_be.c push_class_name_context) while parsing to_json.hpp,\nwhich fails ci_cuda_example (11.8.0). std::forward expresses the\nsame cast through the standard idiom and parses cleanly; the\nforwarded value category is unchanged.\n\n\n\n* Cast the member instead of std::forward'ing it in construct_range\n\nclang-tidy's bugprone-use-after-move treats the std::forward as a move and\nflags the member.first read in the same call. static_cast<T&&> is the\ndefinition of std::forward, so the conditional move semantics are unchanged\nbut the check no longer sees a move call on member.\n\n\n\n* Spell the member cast through a named type so astyle stays stable\n\nArtistic Style 3.4.13 treats 'decltype(member) &&' inside the\nstatic_cast angle brackets as a comparison and rewrites it as\n'static_cast < decltype(member) && >', so every 'make pretty' pass\nand the amalgamation check fight over the spacing. Name the type\nonce per function ('using member_ref = decltype(*first) &&') and the\npinned formatter no longer touches the line.\n\n\n\n* Fold the test allocator into a helper alias and document the duplicate-key rule\n\n- Problem: astyle 3.4.13 trips over the trailing '>>>' of the inline\n  allocator spelling in unit-regression3.cpp and misindents the two\n  'using base_type' lines, and the multimap duplicate-key behavior of\n  the compatible-object constructor is undocumented.\n- Fix: spell the rebind allocator once as 'unhashable_alloc' and use it\n  in both places (suggested in review), and document in\n  basic_json/basic_json.md that repeated keys from std::multimap and\n  std::unordered_multimap collapse to the first one, for"
+ },
+ {
+  "id": "mockito_mockito@144751b",
+  "repo": "mockito/mockito",
+  "commit": "b275c7d289b12787fb955fa75a3b831495905501",
+  "answers": [
+   "mockito-core/src/main/java/org/mockito/internal/stubbing/defaultanswers/ReturnsEmptyValues.java::ReturnsEmptyValues",
+   "mockito-core/src/main/java/org/mockito/internal/stubbing/defaultanswers/ReturnsEmptyValues.java::ReturnsEmptyValues.returnValueFor"
+  ],
+  "title": "Add support for JDK21 Sequenced Collections.",
+  "body": "JEP 431 introduced new Sequenced Collection interfaces in JDK 21.\n\n\nThis changes allow Mockito appropriate empty collections\n(e.g. ArrayList for SequencedCollection) while maintaining the Java 11\nbaseline compatability."
+ },
+ {
+  "id": "redis_redis@d64e92b",
+  "repo": "redis/redis",
+  "commit": "531119a6e685f244ae19787d283b10fccd185d43",
+  "answers": [
+   "src/cluster_legacy.c::clusterFailoverReplaceYourMaster",
+   "src/cluster_legacy.c::clusterProcessPacket"
+  ],
+  "title": "Retry cluster failover elections sooner when another primary claims the same or a higher epoch",
+  "body": "When another primary advertises a new config epoch at least as high\nas the one requested, schedule another election without waiting for\nthe retry timeout. Only reset after requesting votes and clear the\ntimer on promotion so later claims cannot restart a finished election.\n\nAdapt the seven-primary regression test to force a competing claim\nby dropping the first vote request and sequencing the other elections.\n\nBackported from https://github.com/valkey-io/valkey/pull/1009,\nhttps://github.com/valkey-io/valkey/pull/1339 and\nhttps://github.com/valkey-io/valkey/pull/1711.\n\nvalkey-commit:\nhttps://github.com/redis/redis/commit/a2d22c63c007eee1709ca71d9bf1e912fadb4f87\nvalkey-commit:\nhttps://github.com/redis/redis/commit/924729eb1695a8a5913fe32531a8d520560fe70b\nvalkey-commit:\nhttps://github.com/redis/redis/commit/eeda8ae748622f96abf68e13b576cdfcb0cc8ef8\n\n\n---------"
+ },
+ {
+  "id": "reduxjs_redux-toolkit@906aa2b",
+  "repo": "reduxjs/redux-toolkit",
+  "commit": "970895a9483d4d9f4247606e55872b28e98c98b6",
+  "answers": [
+   "packages/toolkit/src/createAsyncThunk.ts::createAsyncThunk.actionCreator"
+  ],
+  "title": "don't swallow createAsyncThunk aborts that happen before pending",
+  "body": "When a thunk's `AbortController` was aborted before the `pending` action was\ndispatched - either because an already-aborted external `signal` was passed,\nor because `abort()` was called while an async `condition` was still pending -\nthe resulting error was reported as a `ConditionError` with the message\n\"Aborted due to condition callback returning false.\"\n\nBecause `meta.condition` was then `true`, the `rejected` action was skipped by\ndefault (unless `dispatchConditionRejection` was set), so the abort was\nsilently swallowed and the error was mislabeled even though no `condition`\ncallback ever returned `false`.\n\nThis was inconsistent with aborting the same signal moments later (once the\nthunk is running), which correctly produces a `rejected` action with an\n`AbortError`, and it contradicted the documented \"Canceling While Running\"\nbehavior.\n\nThe condition-check now only throws a `ConditionError` when `condition`\nactually returns `false`. If the controller was aborted, it instead throws an\n`AbortError` carrying the real abort reason, so the abort is reported and\ndispatched consistently regardless of timing."
+ },
+ {
+  "id": "fmtlib_fmt@28adc2b",
+  "repo": "fmtlib/fmt",
+  "commit": "5d9b06707e213d1000b3bca8c94e49572b33e00a",
+  "answers": [
+   "include/fmt/format.h::float_traits.get_exp"
+  ],
+  "title": "Fix formatting of x87 pseudo-denormals",
+  "body": "Inferring the integer bit from the exponent dropped it for these, so a\nzero fraction reached format_dragon as a zero significand."
+ },
+ {
+  "id": "nestjs_nest@cd4615b",
+  "repo": "nestjs/nest",
+  "commit": "5d86a18b9c3f153a517baa12d367c261ca75b954",
+  "answers": [
+   "packages/core/router/router-explorer.ts::RouterExplorer",
+   "packages/core/router/router-explorer.ts::RouterExplorer.createCallbackProxy"
+  ],
+  "title": "run each route in an async scope of its own",
+  "body": "The router now runs guards, interceptors, pipes, the handler and the\nexception filters of a route in an async resource created for the\nrequest. With the async_hooks-based AsyncLocalStorage (the default\nbefore Node.js 24), a store a guard entered with enterWith() before its\nfirst await stayed current for the next request on the same keep-alive\nconnection. Stores entered before the route (e.g. by a middleware) are\nstill seen in it, and the exception filters still see a store a guard\nentered."
+ },
+ {
+  "id": "apache_commons-lang@3eb706b",
+  "repo": "apache/commons-lang",
+  "commit": "26828d8d7fd00b20e4ffa1397d1e0c84861ca8f3",
+  "answers": [
+   "src/main/java/org/apache/commons/lang3/builder/ToStringStyle.java::ToStringStyle.JsonToStringStyle.appendDetail"
+  ],
+  "title": "Avoid calling toString() twice in ToStringStyle.JSON_STYLE for nested",
+  "body": "JSON objects and arrays\n\nReuse the string already inspected to prevent inconsistent output when\nsuccessive toString() calls return different values. Add regression\ntests for both JSON objects and arrays."
+ },
+ {
+  "id": "reduxjs_redux-toolkit@dd3a36b",
+  "repo": "reduxjs/redux-toolkit",
+  "commit": "62d21b0e5d9dd6abec10d4971be25d9c4f0424ff",
+  "answers": [
+   "packages/toolkit/src/entities/sorted_state_adapter.ts::createSortedStateAdapter.updateManyMutably"
+  ],
+  "title": "pre-merge same-ID updates in sorted adapter's updateMany",
+  "body": "When updateMany receives multiple updates targeting the same entity ID and\none of those updates changes the entity's ID, the sorted adapter previously\napplied them sequentially: the first rename moved the entity to a new key,\ncausing all later updates for the original key to be silently dropped.\n\nFix: add a pre-merge step (using the same updatesPerEntity pattern as the\nunsorted adapter) before the apply loop. All updates for the same source ID\nare spread together (last-write wins per field), then applied in a single\npass. This makes the sorted adapter's behaviour consistent with the\nunsorted adapter for multi-rename scenarios."
+ },
+ {
+  "id": "catchorg_Catch2@572f96b",
+  "repo": "catchorg/Catch2",
+  "commit": "8492fd444e42f331f48611d2b5ef11c8ce338423",
+  "answers": [
+   "src/catch2/internal/catch_textflow.cpp::AnsiSkippingString.const_iterator.advance",
+   "src/catch2/internal/catch_textflow.cpp::AnsiSkippingString.const_iterator.unadvance",
+   "src/catch2/internal/catch_textflow.cpp::AnsiSkippingString.preprocessString"
+  ],
+  "title": "Fix counting of UTF-8 codepoints in TextFlow",
+  "body": "For line-wrapping bytes were counted instead of codepoints. This\nresulted in line-breaks being inserted at the wrong position and also\nbreaking UTF-8 characters."
+ },
+ {
+  "id": "apache_commons-lang@525d58b",
+  "repo": "apache/commons-lang",
+  "commit": "5c99c81dd3bc4cb0329a8851bb348c1bb51f3683",
+  "answers": [
+   "src/main/java/org/apache/commons/lang3/builder/ToStringStyle.java::ToStringStyle",
+   "src/main/java/org/apache/commons/lang3/builder/ToStringStyle.java::ToStringStyle.JsonToStringStyle.appendDetail"
+  ],
+  "title": "Fix invalid JSON for non-finite floating-point values in JSON_STYLE",
+  "body": "Centralize handling of primitive and boxed float and double values.\nQuote NaN, Infinity, and -Infinity as JSON strings while preserving\nthe numeric representation of finite values."
+ },
+ {
+  "id": "redis_redis@f1d498b",
+  "repo": "redis/redis",
+  "commit": "e31c500a76d3de96e64194d2ebed186d649bc4d0",
+  "answers": [
+   "src/t_stream.c::xackdelCommand",
+   "src/t_stream.c::xdelexCommand"
+  ],
+  "title": "Fix XDELEX/XACKDEL ACKED replying 2 for IDs not in the stream",
+  "body": "With `ACKED`, `XDELEX` and `XACKDEL` decide whether an entry is still\nneeded with `streamEntryIsReferenced()`. That function treats every ID\ngreater than the smallest last-delivered ID of the consumer groups as\n\nreply 2 for an ID that is not in the stream.\n\nXDELEX, for an ID that was never added:\n\n```\nXADD mystream 1-0 f v\nXGROUP CREATE mystream group1 0\nXDELEX mystream KEEPREF IDS 1 5-0   -> -1\nXDELEX mystream ACKED IDS 1 5-0     -> 2   (now -1)\n```\n\nXACKDEL, for an entry that was deleted while another group has not read\nit:\n\n```\nXADD mystream 1-0 f v\nXGROUP CREATE mystream g1 0\nXGROUP CREATE mystream g2 0\nXREADGROUP GROUP g1 c1 STREAMS mystream >\nXDEL mystream 1-0\nXACKDEL mystream g1 KEEPREF IDS 1 1-0   -> 1\nXACKDEL mystream g1 ACKED IDS 1 1-0     -> 2   (now 1)\n```\n\nWith this change, when `ACKED` keeps an entry, the reply is \"still\n\n\n- `XDELEX ... ACKED` replies -1 for an ID that is not in the stream, as\n`KEEPREF` and `DELREF` do.\n- `XACKDEL ... ACKED` replies 1 after acknowledging an entry that is no\nlonger in the stream. Other groups' pending references are kept.\n\n---------"
+ },
+ {
+  "id": "catchorg_Catch2@69d62ab",
+  "repo": "catchorg/Catch2",
+  "commit": "1e0ccb1b2150c031a5b601f25cb7fc86dacff9f7",
+  "answers": [
+   "src/catch2/matchers/catch_matchers_range_equals.hpp::UnorderedRangeEquals"
+  ],
+  "title": "This allows writing something like",
+  "body": "const auto v = calculateSomeVectorOfInts();\n  CHECK_THAT(v, RangeEquals({1, 2, 3}));"
+ },
+ {
+  "id": "fmtlib_fmt@b1397ab",
+  "repo": "fmtlib/fmt",
+  "commit": "6864349b740bfa8c61d170ca0fb1e4d84eb0a870",
+  "answers": [
+   "include/fmt/std.h::formatter",
+   "include/fmt/std.h::formatter.FMT_CATCH",
+   "include/fmt/std.h::formatter.format"
+  ],
+  "title": "Fix valueless variant output and simplify literals in std.h",
+  "body": "The catch block dropped the iterator returned by write, so the text\nwas lost when formatting into a pointer with FMT_COMPILE."
+ },
+ {
+  "id": "vuejs_core@7e3b3bb",
+  "repo": "vuejs/core",
+  "commit": "35c760f82f749f7c6e3f9bfead8221ce498e892f",
+  "answers": [
+   "packages/runtime-core/src/componentRenderUtils.ts::renderComponentRoot",
+   "packages/runtime-core/src/components/BaseTransition.ts::setup.leavingHooks.afterLeave",
+   "packages/runtime-core/src/components/KeepAlive.ts::setup"
+  ],
+  "title": "Revert \"fix(Transition): handle KeepAlive child unmount in Transition out-in mode (#11778)\"",
+  "body": "This reverts commit 311655352931863dfcf520b8cf29cebc5b7e1e00.\n\n\nreopen #11775"
+ },
+ {
+  "id": "axios_axios@0e8b6bb",
+  "repo": "axios/axios",
+  "commit": "79f39e1d041dca87173226d0255f90eaf252564b",
+  "answers": [
+   "lib/adapters/http.js::setProxy"
+  ],
+  "title": "preserve user-supplied Host header when forwarding through a proxy (#10805)",
+  "body": "* fix(http): preserve user-supplied Host header when forwarding through a proxy (#10805)\n\nWhen sending a request through a proxy with the http adapter, axios was\nunconditionally rewriting `options.headers.host` to the request URL's\nhostname:port, overwriting any Host header the caller had set in\n`config.headers`.\n\nThis made it impossible to direct a proxy to a virtual host that differs\nfrom the request URL — for example, hitting `127.0.0.1:4000` while\nasking the proxy to treat the request as `example.com`.\n\nSkip the default assignment when a Host header is already present\n(case-insensitive match, since users may pass `host`, `Host`, or `HOST`).\n\n* chore: apply some nitpicks\n\n---------"
+ },
+ {
+  "id": "catchorg_Catch2@2de12cb",
+  "repo": "catchorg/Catch2",
+  "commit": "8dc9f1a1247a15836044501c9a791ea67a709f05",
+  "answers": [
+   "src/catch2/internal/catch_preprocessor.hpp::INTERNAL_CATCH_MAKE_TYPE_LIST2",
+   "src/catch2/internal/catch_preprocessor.hpp::INTERNAL_CATCH_NTTP_1",
+   "src/catch2/internal/catch_preprocessor.hpp::INTERNAL_CATCH_NTTP_REGISTER0",
+   "src/catch2/internal/catch_preprocessor.hpp::INTERNAL_CATCH_NTTP_REG_GEN"
+  ],
+  "title": "Allow using only types in `TEMPLATE_TEST_CASE_SIG`.",
+  "body": "Right now `TEMPLATE_TEST_CASE_SIG` fails to compile when the signature contains only types:\n\n```\nTEMPLATE_TEST_CASE_SIG(\n  \"TemplateTestSig: compiles with two type parameters\",\n  \"[template][onlytypes]\",\n  ((typename U, typename V), U, V), (int,int)) {}\n```\n\nThe trick is to resolve the ambiguity between the two overloads of\n`get_wrapper` (`TypeList` and `Nttp`) by making one match more strongly.\nWe also need to allow `reg_test` to register more than one type.\n\nAdd unit tests.\n\n\n\n---------"
+ },
+ {
+  "id": "nlohmann_json@6a073db",
+  "repo": "nlohmann/json",
+  "commit": "fdcc569eee979cb8237c5a2c61e290c527b2d487",
+  "answers": [
+   "include/nlohmann/json.hpp::operator>>",
+   "single_include/nlohmann/json.hpp::operator>>"
+  ],
+  "title": "Give operator>> a strong exception-safety guarantee",
+  "body": "operator>> parsed directly into its basic_json& target, so a parse\nerror left the target holding whatever was parsed before the error\ninstead of its previous value. With JSON_DIAGNOSTICS=1, that partial\nvalue also violated the class invariant, because the parent pointers\nof an array or object's elements are only set when the container is\n\naborted in assert_invariant().\n\nFix it the way basic_json::parse() already handles this: parse into a\ntemporary and move it into the target only once parsing succeeds, so\nthe target is left unchanged if an exception is thrown."
+ },
+ {
+  "id": "reduxjs_redux-toolkit@b2d5eeb",
+  "repo": "reduxjs/redux-toolkit",
+  "commit": "2751becc65c7fac07616094b8096bcbe577b58fd",
+  "answers": [
+   "packages/toolkit/src/entities/sorted_state_adapter.ts::createSortedStateAdapter.upsertManyMutably",
+   "packages/toolkit/src/entities/unsorted_state_adapter.ts::createUnsortedStateAdapter.upsertManyMutably",
+   "packages/toolkit/src/entities/utils.ts::splitAddedUpdatedEntities"
+  ],
+  "title": "Ensure entity is added to the store before applying updates in upsertMany",
+  "body": "Fixes for https://github.com/reduxjs/redux-toolkit/issues/3429"
+ },
+ {
+  "id": "reduxjs_redux-toolkit@483f0fb",
+  "repo": "reduxjs/redux-toolkit",
+  "commit": "62103f5409a9e153bb66af4a413308e1ac0f82de",
+  "answers": [
+   "packages/toolkit/src/query/react/buildHooks.ts::buildHooks",
+   "packages/toolkit/src/query/react/buildHooks.ts::buildHooks.buildUseQueryState",
+   "packages/toolkit/src/query/react/buildHooks.ts::buildHooks.infiniteQueryStatePreSelector",
+   "packages/toolkit/src/query/react/buildHooks.ts::buildHooks.queryStatePreSelector"
+  ],
+  "title": "Fix unstable selector reference inside of `useQueryState` and `isSuccess` during refetch-after-error",
+  "body": "* RTKQ hooks: memoize useQueryState selector and drop raw store read\n\n- Give useSelector a stable selector so it only re-runs on store changes\n  or when the endpoint/arg/selectFromResult actually change\n- Capture the un-narrowed default result from inside the selector\n  instead of re-selecting from store.getState() during render\n\n* RTKQ hooks: derive isSuccess during a refetch from the cache entry's error\n\nThe pre-selectors read lastResult.isError to decide whether a refetch\nwith stale data counts as a success. After one pass lastResult already\n\nflipped isSuccess to true. The entry keeps error set until the next\nsuccess, so reading it directly is idempotent.\n\n* RTKQ hooks: add tests for useQueryState lastResult handling"
+ },
+ {
+  "id": "catchorg_Catch2@d134b0c",
+  "repo": "catchorg/Catch2",
+  "commit": "ceed26842b3b3f93523998f7adb672672c7c2d8f",
+  "answers": [
+   "src/catch2/internal/catch_random_number_generator.cpp::rotate_right"
+  ],
+  "title": "do not issue bogus warnings about integer manipulation in hash functions with fsanitize=undefined/integer",
+  "body": "With -fsanitize=integer every over/under-flowing integer manipulation triggers a warning.\nThis is extremely useful as it allows to find some non-obvious bugs such as\n\n    for(size_t i = 0; i < N - 1; i++) { ... }\n\nBut it comes with a lot of false positives, for instance with every hash function\ndoing shifting on unsigned integer. Random number generators are also often detected\nwith this sanitizer.\n\nThis marks a few of these functions as safe in this case."
+ },
+ {
+  "id": "catchorg_Catch2@eb3811c",
+  "repo": "catchorg/Catch2",
+  "commit": "343cc059fed6933849dab28fdd28969ee625fe47",
+  "answers": [
+   "src/catch2/internal/catch_run_context.cpp::IResultCapture.emplaceUnscopedMessage",
+   "src/catch2/internal/catch_run_context.cpp::IResultCapture.popScopedMessage",
+   "src/catch2/internal/catch_run_context.cpp::IResultCapture.pushScopedMessage",
+   "src/catch2/internal/catch_run_context.cpp::RunContext.assertionEnded",
+   "src/catch2/internal/catch_run_context.cpp::g_messageScopes"
+  ],
+  "title": "Fix lifetime issues when using UNSCOPED_X message macros",
+  "body": "The original implementation of `UNSCOPED_X` message macros used a\nclever hack to make the original implementation simpler: construct\nan instance of `ScopedMessage` to manage its lifetime, but store\nit in a vector, so its lifetime is not actually scope-based, and\nwe can manage it through the vector instance.\n\nThis hack made it so that the lifetime of the vector that manages\nthe fake `ScopedMessage`s must be outlived by the vector with the\nactual messages. Originally this wasn't a problem, because they both\nlived inside the run context instance. However, since then these\nvectors became globals and thread-local. When this happened, it\nstill wasn't a problem; the two globals were declared in the right\norder, so they were destroyed in the right order as well.\n\nThen, in f80956a43a3e276686ed59531b41617282d75a0c, these globals\nwere turned into magic static globals to improve their behaviour\nin MSVC's Debug build mode. This caused their lifetimes to be\nruntime-dependent; if a specific test thread added its first scoped\nmessage before it added first unscoped message, the lifetimes\nwould be correct. If it instead added first unscoped message\nbefore adding first scoped message, then there **might** be\ninvalid reads during thread destruction.\n\nThe fix is simple: do things properly and manage the lifetime of\nmessages in `UNSCOPED_X` explicitly. Then we don't have to deal\nwith the destruction of fake `ScopedMessage`s while the thread is\nbeing destroyed, and the lifetime of the two vectors is no longer\ntied together.\n\nI also threw them both into a new type, to encapsulate some of the\nunscoped message logic."
+ },
+ {
+  "id": "cli_cli@a25c62c",
+  "repo": "cli/cli",
+  "commit": "877ea6805c27cbe61d60f9e0ba548b5c0a6dc4f7",
+  "answers": [
+   "internal/config/refreshable.go::AuthConfig.removeCredentialForUser"
+  ],
+  "title": "treat an unconfirmed keyring removal as a failure",
+  "body": "After a keyring delete reports success, the removal of a rejected credential is verified by reading the secret back. A read that failed for any reason other than a missing record was treated as a confirmed removal, so a locked or hung keyring could hide a credential that survived. Only a missing record now confirms the removal; other read errors, including timeouts, are reported as a failed removal with a warning."
+ },
+ {
+  "id": "mockito_mockito@f3cf74c",
+  "repo": "mockito/mockito",
+  "commit": "2c6228440aae6ab3c12f555efd070dbf21ac1d7b",
+  "answers": [
+   "mockito-core/src/main/java/org/mockito/Mockito.java::Mockito",
+   "mockito-core/src/main/java/org/mockito/Mockito.java::Mockito.verify",
+   "mockito-core/src/main/java/org/mockito/Mockito.java::Mockito.when"
+  ],
+  "title": "fixes to explanations about redundancy",
+  "body": "• Spacing\n• Example method consistency\n• Placement of the word “even”"
+ },
+ {
+  "id": "google_gson@3e3266c",
+  "repo": "google/gson",
+  "commit": "796193d0326a2f44bc314bf24262732ea3e64014",
+  "answers": [
+   "gson/src/main/java/com/google/gson/Gson.java::Gson.doubleAdapter",
+   "gson/src/main/java/com/google/gson/Gson.java::Gson.floatAdapter",
+   "gson/src/main/java/com/google/gson/internal/bind/TypeAdapters.java::TypeAdapters.write"
+  ],
+  "title": "Perform numeric conversion for primitive numeric type adapters",
+  "body": "* Perform numeric conversion for primitive numeric type adapters\n\nThis should probably not be visible to the user unless they use the\nnon-typesafe `Gson.toJson(Object, Type)` where unrelated number types can\nbe used, or when malformed generic containers are used. For example a\n`List<Byte>` containing a Float.\n\nThis change also has the advantage of avoiding `JsonWriter.value(Number)`\nfor primitive type adapters. That method has some overhead because it needs\nto make sure that the value is a valid JSON number. However, for primitive\nnumbers this check is redundant.\n\n* Don't call `JsonWriter.value(float)` for backward compatibility\n\n* Fix typo in comments"
+ },
+ {
+  "id": "prometheus_prometheus@738ccac",
+  "repo": "prometheus/prometheus",
+  "commit": "997549d4479dbc52382c83679dd998cd1c8eff27",
+  "answers": [
+   ".agents/skills/pr-triage-board/scripts/generate_triage_board.py::render_markdown"
+  ],
+  "title": "fix pr-triage-board wording for reviews from non-maintainers",
+  "body": "The Updated After Review and Waiting on Author buckets react to reviews\nand comments from anyone other than the PR author (bots are excluded),\nbut their descriptions say that a maintainer reviewed or left feedback.\nDescribe them the way the code checks them."
+ },
+ {
+  "id": "mockito_mockito@e2c56cc",
+  "repo": "mockito/mockito",
+  "commit": "2064681d7c4084c3f76cdafbcb2bcb095f2b6c75",
+  "answers": [
+   "mockito-core/src/main/java/org/mockito/internal/creation/bytebuddy/InlineBytecodeGenerator.java::InlineBytecodeGenerator.assureInitialization"
+  ],
+  "title": "Handle JVM internal error when mocking class triggers `NoClassDefFoundError`",
+  "body": "Mockito now throws Errors occurred during class initialization to callers\ninstead of swallowing it, and the JVM reporting an obscure exception."
+ },
+ {
+  "id": "vuejs_core@b8543dc",
+  "repo": "vuejs/core",
+  "commit": "38577161c0cfcd4e1013eec0030b781a32fc3744",
+  "answers": [
+   "packages/compiler-core/src/transforms/transformVBindShorthand.ts::transformVBindShorthand"
+  ],
+  "title": "Revert \"fix(compiler-core): handle invalid static arg in same-name v-bind shorthand\"",
+  "body": "This reverts commit 38577161c0cfcd4e1013eec0030b781a32fc3744."
+ },
+ {
+  "id": "vuejs_core@10e54dc",
+  "repo": "vuejs/core",
+  "commit": "4fea167b5705476a6ce593dcf515912d523404ab",
+  "answers": [
+   "packages-private/dts-test/appDirective.test-d.ts::mounted",
+   "packages-private/dts-test/directives.test-d.ts::custom",
+   "packages/runtime-core/src/directives.ts::DirectiveModifiers"
+  ],
+  "title": "the directive's modifiers should be optional",
+  "body": "* fix(types): the directive's modifiers should be optional\n\n* fix: test\n\n---------"
+ },
+ {
+  "id": "nlohmann_json@091c10d",
+  "repo": "nlohmann/json",
+  "commit": "2120927a7abebe2ad53736c4a27d563b132e62f4",
+  "answers": [
+   "include/nlohmann/detail/json_pointer.hpp::object_member_impl.json_pointer.operator/=",
+   "single_include/nlohmann/json.hpp::object_member_impl.json_pointer.operator/="
+  ],
+  "title": "Fix self-aliasing in json_pointer::operator/= and patch_inplace",
+  "body": "* Fix self-aliasing in json_pointer::operator/= and patch_inplace\n\njson_pointer::operator/=(const json_pointer&) passed iterators into its\nown token vector to insert() when a pointer was appended to itself\n(p /= p), which is undefined behavior; libstdc++ produced \"/a/b//\" for\n\"/a/b\". The pointer now appends a copy in that case.\n\nbasic_json::patch_inplace iterated the patch while changing *this, so\nj.patch_inplace(j) read freed memory. It now applies a copy of the\npatch when the patch is the value itself. A patch stored inside the\nvalue remains undefined behavior and is documented as such; copying the\npatch unconditionally would double the time of a large patch.\n\n\n\n* Fix JSON_DIAGNOSTICS test crash and clang-tidy hit in patch_inplace self-aliasing\n\nThe spare-capacity test reallocated non-empty elements through get_ref(), which leaves stale parent pointers under JSON_DIAGNOSTICS; reserve while the array is empty instead. Suppress performance-unnecessary-copy-initialization for the copy that is needed because *this is modified.\n\n\n\n* Detect a patch stored inside the patched value with JSON_DIAGNOSTICS\n\npatch_inplace applied a copy only when the patch was the value itself. With JSON_DIAGNOSTICS the parent pointers make it cheap to also detect a patch nested inside the value, so that case is handled the same way. Without diagnostics it stays documented undefined behavior.\n\n\n\n* Silence misc-const-correctness for patch_aliases_this\n\n\n\n* Fix clang-tidy findings in the operator/= self-append test\n\n\n\n---------"
+ },
+ {
+  "id": "nlohmann_json@d8dfc0d",
+  "repo": "nlohmann/json",
+  "commit": "3d7f554927d597b8f45927803eaadb0c267e1998",
+  "answers": [
+   "docs/mkdocs/docs/examples/contains__json_pointer.cpp::main",
+   "docs/mkdocs/docs/examples/parse_error.cpp::main"
+  ],
+  "title": "Fix unused-result warnings in the contains and parse_error examples",
+  "body": "contains(json_pointer) is marked JSON_HEDLEY_WARN_UNUSED_RESULT since #5477,\nand parse() has been for longer. The contains example ignored the result in\ntwo try blocks waiting for a parse_error that contains() never throws, so\nthey printed nothing; print the result for those pointers instead."
+ },
+ {
+  "id": "axios_axios@278041d",
+  "repo": "axios/axios",
+  "commit": "f70731bbdcc08672f4cd3f085198a930f4722c88",
+  "answers": [
+   "lib/core/AxiosHeaders.js::AxiosHeaders.set"
+  ],
+  "title": "silently skip empty header names instead of throwing",
+  "body": "* fix(headers): silently skip empty header names instead of throwing\n\n\n\n* chore: add suggested test headers length assert\n\n\n\n* test(headers): cover whitespace-only header names\n\n---------"
+ },
+ {
+  "id": "mockito_mockito@a7aa41d",
+  "repo": "mockito/mockito",
+  "commit": "a231205b240e7884a63bf0f63440012867a4da21",
+  "answers": [
+   "mockito-core/src/main/java/org/mockito/Mockito.java::Mockito"
+  ],
+  "title": "* Fixes mockito#3536 : Implement SpyStatic API",
+  "body": "* Add unit tests to the SpyStatic API\n\n* Add unit tests to the SpyStatic API\n\n* Add unit tests to the SpyStatic API"
+ },
+ {
+  "id": "google_gson@f4d371d",
+  "repo": "google/gson",
+  "commit": "27d9ba1eeeeb156540cf5397504a4f9f256e911f",
+  "answers": [
+   "gson/src/main/java/com/google/gson/internal/bind/MapTypeAdapterFactory.java::MapTypeAdapterFactory.Adapter.read"
+  ],
+  "title": "Fix duplicate key detection when first value is null",
+  "body": "* Fix duplicate key detection when first value is null\n\nMapTypeAdapterFactory detected duplicate map keys by checking the\nreturn value of Map.put(): `if (replaced != null)`. This missed\nduplicates where the first value was null, because Map.put() returns\nnull (the previous value) which passed the != null check.\n\nFor example, {\"a\":null,\"a\":1} was silently accepted as {a=1} instead\nof throwing JsonSyntaxException(\"duplicate key: a\").\n\nFix: check Map.containsKey() before put() instead of relying on the\nreturn value of put(). This correctly detects duplicates regardless\nof whether the first value is null.\n\nFixes both the object form and the array-of-entries form\n(enableComplexMapKeySerialization).\n\n* Apply spotless formatting"
+ },
+ {
+  "id": "prometheus_prometheus@5043f1d",
+  "repo": "prometheus/prometheus",
+  "commit": "0e62286556b1cb798d0afdde11f11689b6cfcd7a",
+  "answers": [
+   "storage/remote/write_otlp_handler.go::rwExporter.ConsumeMetrics"
+  ],
+  "title": "storage/remote: propagate OTLP appender Commit errors",
+  "body": "ConsumeMetrics used an unnamed return value, so the deferred 'err = app.Commit()' only changed a local copy and a failed commit was discarded. The OTLP write handler then returned 200 OK even though the samples were never persisted, so senders would not retry and the batch was lost.\n\nUse a named return value, matching the deferred-commit pattern already used by writeHandler.write, so that the commit error reaches the HTTP error mapping. Add a regression test with an appender whose Commit fails."
+ },
+ {
+  "id": "gin-gonic_gin@674522d",
+  "repo": "gin-gonic/gin",
+  "commit": "8f7c340577e19245827f7ba71ef3e0143cc7eeee",
+  "answers": [
+   "binding/form_mapping.go::setTimeField"
+  ],
+  "title": "binding time with empty value",
+  "body": "* fix: binding time with empty value (#4098)\n\n* refact: simplify null-to-zero filling logic\n\n* test: add test for zeroUnixNanoTime"
+ },
+ {
+  "id": "prometheus_prometheus@d10622d",
+  "repo": "prometheus/prometheus",
+  "commit": "a601c670cc217ca4e287bf49a88bd9e02f48a9a4",
+  "answers": [
+   "promql/engine.go::EvalNodeHelper.resetHistograms"
+  ],
+  "title": "* fix(promql): ignore NaN classic histogram bucket boundaries in some functions",
+  "body": "funcs: histogram_quantile, histogram_quantiles, histogram_fraction\n\nVerify an invalid-only histogram produces a warning without output and\nreuse the parsed bucket label in the evaluator."
+ },
+ {
+  "id": "nestjs_nest@d6e683d",
+  "repo": "nestjs/nest",
+  "commit": "17ceded317b11736c87eb836e2e8c497e6534c0e",
+  "answers": [
+   "packages/core/injector/injector.ts::Injector.loadInstance"
+  ],
+  "title": "record properties of classes not built at bootstrap",
+  "body": "A default-scoped class whose constructor takes a request-scoped\n\nonly recorded when it was first built. Until then its dependency tree\ncould be taken as durable when a property was a request-scoped provider\nthat is not, so the first overlapping requests of a tenant built it in\none request's context, and the others got an unconstructed instance\n(for a guard, one that was then skipped or run without its fields).\n\nThe properties of such a class are now looked up at bootstrap, without\nbuilding anything. A property that cannot be found still fails when the\nclass is built, as before."
+ },
+ {
+  "id": "cli_cli@ababd3d",
+  "repo": "cli/cli",
+  "commit": "3f4013e3e9481fbea4dd9cf3c7c8505b293ba81e",
+  "answers": [
+   "pkg/cmd/repo/create/http.go::repoCreate"
+  ],
+  "title": "reject REST creation for another user",
+  "body": "POST /user/repos always creates the repository for the authenticated\nuser, so an explicit personal owner was silently ignored. This PR routes\nevery --source and --hash-algorithm creation through that endpoint, which\nturned a visible API error into a repository created under the wrong\naccount. An explicit personal owner must now be the authenticated user.\nThis also covers the existing --add-readme, --license and --gitignore\npaths, which had the same gap."
+ },
+ {
+  "id": "mockito_mockito@e7fd06d",
+  "repo": "mockito/mockito",
+  "commit": "5a676bcd9ef9a10db46e1dc34e190eb46faa2687",
+  "answers": [
+   "mockito-core/src/main/java/org/mockito/internal/creation/bytebuddy/InlineBytecodeGenerator.java::InlineBytecodeGenerator",
+   "mockito-core/src/main/java/org/mockito/internal/creation/bytebuddy/InlineBytecodeGenerator.java::InlineBytecodeGenerator.clearAllCaches",
+   "mockito-core/src/main/java/org/mockito/internal/creation/bytebuddy/InlineBytecodeGenerator.java::InlineBytecodeGenerator.transform",
+   "mockito-core/src/main/java/org/mockito/internal/creation/bytebuddy/InlineBytecodeGenerator.java::InlineBytecodeGenerator.triggerRetransformation"
+  ],
+  "title": "* Preserve method parameters when clearing inline mocks",
+  "body": "Track classes undergoing cache cleanup so retransformation restores\nmethod parameter metadata without reapplying mock instrumentation.\n\n\n\n* Keep inline cache clearing state thread-local\n\nIsolate clearing retransformation from callbacks on other threads and remove the thread-local state in finally. Add a regression for concurrent transformation and cleanup.\n\n* Scope inline transformation failures per operation"
+ },
+ {
+  "id": "google_gson@10bdd6d",
+  "repo": "google/gson",
+  "commit": "ab9c54f40bc36abc4af670fff187a8b7436b8089",
+  "answers": [
+   "gson/src/main/java/com/google/gson/internal/bind/CollectionTypeAdapterFactory.java::CollectionTypeAdapterFactory.Adapter.Adapter",
+   "gson/src/main/java/com/google/gson/internal/bind/CollectionTypeAdapterFactory.java::CollectionTypeAdapterFactory.create",
+   "gson/src/main/java/com/google/gson/internal/bind/MapTypeAdapterFactory.java::MapTypeAdapterFactory.Adapter.Adapter",
+   "gson/src/main/java/com/google/gson/internal/bind/MapTypeAdapterFactory.java::MapTypeAdapterFactory.create"
+  ],
+  "title": "Simplify collection type adapters slightly.",
+  "body": "* Simplify collection type adapters slightly.\n\nBy moving some computations to the factory, we can pass fewer parameters\nto the constructor.\n\n* Fix formatting."
+ },
+ {
+  "id": "expressjs_express@a3b5f6d",
+  "repo": "expressjs/express",
+  "commit": "dc5932d1774e9567d52e9d1eedc97b330663c838",
+  "answers": [
+   "lib/router/index.js::Router._dispatch",
+   "lib/router/index.js::Router._options"
+  ],
+  "title": "The router has automatic handling of OPTIONS based on the registered",
+  "body": "routes, but if you make an OPTIONS request for an endpoint that does\nnot exist, then it will still return a 200 with nothing allowed.\nInstead, we can let the request move on down the middleware chain. This\nhas two benefits: first, if the route was not defined and no other\nmiddleware handles it, it will return with a 404. Secondly, if multiple\nrouters are used and a later one has the route or a custom OPTIONS\ndefined, the first router will not respond incorrectly."
+ },
+ {
+  "id": "reduxjs_redux-toolkit@72ac07d",
+  "repo": "reduxjs/redux-toolkit",
+  "commit": "2751becc65c7fac07616094b8096bcbe577b58fd",
+  "answers": [
+   "packages/toolkit/src/query/core/buildSlice.ts::buildSlice",
+   "packages/toolkit/src/query/core/buildSlice.ts::buildSlice.extraReducers",
+   "packages/toolkit/src/query/core/buildSlice.ts::buildSlice.writeFulfilledCacheEntry"
+  ],
+  "title": "Add providesTags handling for upsertQueryEntries",
+  "body": "* Add providesTags handling for upsertQueryEntries\n\n* Fix flakiness in infinite query polling test"
+ },
+ {
+  "id": "axios_axios@640458d",
+  "repo": "axios/axios",
+  "commit": "cc9aa2f487d460dd61e7d1f1941cdafac1131ad2",
+  "answers": [
+   "lib/adapters/xhr.js::onCanceled",
+   "lib/adapters/xhr.js::request.onabort",
+   "lib/adapters/xhr.js::request.onerror",
+   "lib/adapters/xhr.js::request.ontimeout"
+  ],
+  "title": "unsubscribe cancelToken and signal on error, timeout, and abort paths",
+  "body": "* test(xhr): add regression for cancelToken and signal listener cleanup on error paths\n\n* fix(xhr): unsubscribe cancelToken and signal on error, timeout, and abort paths\n\n---------"
+ },
+ {
+  "id": "fmtlib_fmt@50bcf9d",
+  "repo": "fmtlib/fmt",
+  "commit": "50ba042c25e6ba793bf3f4b1d64b644a2f97c87b",
+  "answers": [
+   "include/fmt/chrono.h::formatter.format"
+  ],
+  "title": "Fix fractional seconds for sys_time with custom periods",
+  "body": "* Fix fractional seconds for sys_time with custom periods\n\nKeep the subsecond remainder of a sys_time in the common duration type\ninstead of casting it back to Duration, which truncates it when one\nsecond is not a whole number of Duration ticks, e.g. a 3/2 s period.\n\n* Address review feedback\n\nDrop the explicit duration cast: std::chrono::seconds converts implicitly\nto the common duration type of the subsecond remainder."
+ },
+ {
+  "id": "nestjs_nest@9cd4cad",
+  "repo": "nestjs/nest",
+  "commit": "cd4615b2a9a41ed2b6dd5ee4e71abc7e865a38f6",
+  "answers": [
+   "packages/core/router/sse-stream.ts::SseStream.constructor"
+  ],
+  "title": "keep few events in the buffers of an event stream",
+  "body": "SseStream now buffers one event on its readable side and two on its\nwritable side, instead of Node's default of 16 each. Its marks count\nevents, not their size, so events a client is not reading now wait\nalmost entirely in the queue that maxPendingDataLength counts."
+ },
+ {
+  "id": "apache_commons-lang@e0673bd",
+  "repo": "apache/commons-lang",
+  "commit": "7a09e1b826ffca1ec9e6f495ba0a1fb24a1ca6cf",
+  "answers": [
+   "src/main/java/org/apache/commons/lang3/builder/ReflectionToStringBuilder.java::ReflectionToStringBuilder.toString",
+   "src/main/java/org/apache/commons/lang3/builder/ToStringBuilder.java::ToStringBuilder.toString"
+  ],
+  "title": "Avoid redundant traversal management in ReflectionToStringBuilder",
+  "body": "Extract ToStringBuilder.toStringInTraversal() to complete output within\nthe active traversal without repeating traversal setup and cleanup.\n\n\nadd a regression test for completion with a prefilled buffer."
+ },
+ {
+  "id": "nlohmann_json@fb515dd",
+  "repo": "nlohmann/json",
+  "commit": "edf8d1760129d82162d0d1ca7e8fb2d0c08db638",
+  "answers": [
+   "include/nlohmann/detail/input/binary_reader.hpp::binary_reader.get_ubjson_array",
+   "single_include/nlohmann/json.hpp::binary_reader.get_ubjson_array"
+  ],
+  "title": "UBJSON/BJData readers: read optimized arrays of numbers in one loop",
+  "body": "* UBJSON/BJData readers: read optimized arrays of numbers in one loop\n\nAn array with a type marker for a fixed-size number ($U, $i, $I, $l, $L,\n$d, $D, and BJData's $u, $m, $M), including the data of a BJData ndarray,\ngives its elements no markers. When the input is contiguous, read the\nelements that are in the input in one loop - load, byte swap for the\nformat's byte order, emit - instead of one trip through\nparse_ubjson_internal and get_ubjson_value per element. Elements the\ninput ends before, other types, and non-contiguous inputs are read as\nbefore.\n\n\n\n* UBJSON/BJData tests: assign the parsed value instead of casting it to void\n\nGCC reports -Werror=unused-result for static_cast<void>(json::from_ubjson(...))\nand json::from_bjdata(...): a cast to void does not silence warn_unused_result\non GCC. Assign to a json, as the other tests do.\n\n\n\n---------"
+ },
+ {
+  "id": "reduxjs_redux-toolkit@eff96dd",
+  "repo": "reduxjs/redux-toolkit",
+  "commit": "20a03774af8a9f1090796bb728254168702f3f60",
+  "answers": [
+   "packages/toolkit/src/autoBatchEnhancer.ts::autoBatchEnhancer"
+  ],
+  "title": "add setTimeout fallback to raf autoBatch strategy for background tabs",
+  "body": "Browsers don't fire requestAnimationFrame callbacks in background tabs,\ncausing batched subscriber notifications to never arrive. This races RAF\nagainst a 100ms setTimeout so whichever fires first wins and cancels the\nother, ensuring notifications still arrive in background tabs."
+ },
+ {
+  "id": "nestjs_nest@17ceded",
+  "repo": "nestjs/nest",
+  "commit": "71c827a6efac03b6b7e086ae1c8c6773cb26329c",
+  "answers": [
+   "packages/core/injector/injector.ts::Injector.loadPerContext"
+  ],
+  "title": "load the registration that holds an instance per context",
+  "body": "When an instance is loaded per context without its wrapper (as for\nrequest-scoped gateways, listeners, middleware and controllers), the\nwrapper was looked up by the instance's class first. A class that is\nalso registered under another token got the wrapper of the other\nregistration, so the per-context instance and its transient enhancers\nwere built under an id its handlers never read, and those enhancers\nwere looked up unconstructed.\n\nThe wrapper registered under the class is now used only when it holds\nthe instance; otherwise the one that holds it is."
+ },
+ {
+  "id": "nestjs_nest@a21131e",
+  "repo": "nestjs/nest",
+  "commit": "9d649732ead82b3475e5d937e6d86e11d2b6cbad",
+  "answers": [
+   "packages/core/injector/injector.ts::Injector.linkDurableDeferredLoads"
+  ],
+  "title": "wait for loads that durable instances defer while linked",
+  "body": "A request that uses a durable instance while the deferred loads it was\nbuilt with still run waits for those loads. It only waited for the\nloads running when it linked to the instance, so a load deferred later\nby one of them (e.g. the load of a forward-referenced property, which\nstarts after the constructor dependencies of its provider resolve) was\nnot awaited, and the request went on with a provider that had not been\nconstructed, or whose constructor then threw.\n\nThe request now waits until no such load runs, and fails with the error\nof one that failed."
+ },
+ {
+  "id": "nlohmann_json@6261d1e",
+  "repo": "nlohmann/json",
+  "commit": "ed86019a2171af2e287bb779e1add920571a6f48",
+  "answers": [
+   "include/nlohmann/json.hpp::patch_inplace",
+   "single_include/nlohmann/json.hpp::patch_inplace"
+  ],
+  "title": "Construct the JSON Patch exceptions out of line",
+  "body": "patch_inplace() built its error messages inline. In particular get_value()\nconcatenated the context-sensitive \"operation 'x'\" string on every call, even\nwhen nothing was wrong. The patch exceptions now come from NEVER_INLINE\nhelpers: the index and key errors reuse basic_json's existing\nthrow_array_index_out_of_range/throw_key_not_found, and the seven\npatch-specific messages get one helper each in detail/exceptions.hpp. Ids\nand messages are unchanged, and unit-throw_messages pins them (with and\nwithout JSON_DIAGNOSTICS).\n\ncitm_catalog patch: -6.6 % (Apple clang), -9.5 % (GCC 16).\nThe other remaining throw sites (parser::syntax_error, binary_writer,\nserializer, input_adapters, enum_key_duplicate, format_error) were prototyped\nand measured: no gain beyond noise, so they stay as they are."
+ },
+ {
+  "id": "reduxjs_redux-toolkit@85a533e",
+  "repo": "reduxjs/redux-toolkit",
+  "commit": "d8190e30406025681dd2164605e9cf2ef121e19d",
+  "answers": [
+   "packages/toolkit/src/query/core/buildSlice.ts::buildSlice",
+   "packages/toolkit/src/query/core/buildSlice.ts::buildSlice.extraReducers",
+   "packages/toolkit/src/query/react/buildHooks.ts::UseInfiniteQueryStateBaseResult"
+  ],
+  "title": "Assorted bugfixes for 2.8.3",
+  "body": "* Fix broken extractRehydrationInfo\n\n* Loosen infinite query default page fields to boolean\n\n* Test both `skip` and `skipToken` for infinite queries\n\n* Add tests to verify cross-store promise behavior"
+ },
+ {
+  "id": "apache_commons-lang@db55c3e",
+  "repo": "apache/commons-lang",
+  "commit": "6382335c4cd0d0e0505fd1be4012e2c05ba985e9",
+  "answers": [
+   "src/main/java/org/apache/commons/lang3/builder/HashCodeBuilder.java::HashCodeBuilder.reflectionAppend",
+   "src/main/java/org/apache/commons/lang3/builder/ReflectionToStringBuilder.java::ReflectionToStringBuilder.appendFieldsIn"
+  ],
+  "title": "Centralize declared field sorting in AbstractReflection",
+  "body": "Share alphabetical field sorting between HashCodeBuilder and\n\n\nAdd regression tests for field ordering within each class with forced\naccess enabled and disabled."
+ },
+ {
+  "id": "prometheus_prometheus@e37f44e",
+  "repo": "prometheus/prometheus",
+  "commit": "d10622d597d7a6d8f7e435d73893ed3887c77a24",
+  "answers": [
+   "storage/remote/otlptranslator/prometheusremotewrite/helper.go::PrometheusConverter.addHistogramDataPoints",
+   "storage/remote/otlptranslator/prometheusremotewrite/metrics_to_prw.go::PrometheusConverter",
+   "storage/remote/otlptranslator/prometheusremotewrite/metrics_to_prw.go::PrometheusConverter.FromMetrics"
+  ],
+  "title": "keep le=\"+Inf\" equal to count when a bound is +Inf",
+  "body": "* otlptranslator: keep le=\"+Inf\" equal to count when a bound is +Inf\n\nexplicit_bounds is only required to be strictly increasing, so a data point may\nlegitimately end with +Inf. Emitting a bucket for that bound named the same\nle=\"+Inf\" series, at the same timestamp, as the bucket synthesized from count.\nOnly the first sample written for a series and timestamp survives, so the\ncumulative value replaced the total: a point with count 42 and buckets summing\nto 42 stored le=\"+Inf\" = 35 alongside _count = 42.\n\nSkip the explicit +Inf bound and let the synthesized bucket carry count, which\nis what le=\"+Inf\" means in a Prometheus cumulative histogram. The bucket's\nobservations remain accounted for through cumulativeCount, so no other bucket\nvalue changes.\n\n\n\n* otlptranslator: table-drive the +Inf bound test, fix its comment\n\nAdds the shape the Go SDK actually emits, where the trailing bucket is empty\nand the duplicate write is the whole defect. The comment said \"cumulative\nbucket value\", which reads as a claim about the source counts; it meant\ncumulativeCount.\n\nNo behaviour change.\n\n\n\n* otlptranslator: warn when a histogram defines +Inf as an explicit bound\n\nThe NHCB path rejects that input at model/histogram/generic.go, while this one\nrepaired it silently. Report it instead, in the category style the package\nalready uses for malformed histogram data points.\n\n\n\n* otlptranslator: cover the +Inf bound with a count above the bucket sum\n\nThe trailing bucket can be empty and the two le=\"+Inf\" values still diverge,\nif count is not the sum of the bucket counts. Pin that shape too, and order\nthe three cases reachable first.\n\n\n\n---------"
+ },
+ {
+  "id": "nestjs_nest@92c7c4e",
+  "repo": "nestjs/nest",
+  "commit": "50185efd75e193507d471144e3c3b52f0233ee0f",
+  "answers": [
+   "packages/platform-node/adapters/node-adapter.ts::NodeAdapter.reply.end",
+   "packages/platform-node/adapters/node-adapter.ts::NodeAdapter.setInjectedPrototype",
+   "packages/platform-node/adapters/node-request.ts::NodeResponse.writeHead"
+  ],
+  "title": "send no trailer header without a chunked body",
+  "body": "Node throws when a \"Trailer\" header is set on a response whose body is\nnot chunked: a HEAD response, or one of known length, such as the error\nreply of a route that declares trailers. Where the headers were committed\nfrom a stream listener, nothing caught it. The response now leaves the\nheader out in that case, whichever method sends it, and keeps it for\nchunked bodies. An error ending the HEAD response of a file goes to the\nerror handler of the file."
+ },
+ {
+  "id": "cli_cli@a04a65e",
+  "repo": "cli/cli",
+  "commit": "e3f44610b318b180ab8bab388317ebce3a06f990",
+  "answers": [
+   "internal/config/refreshable_log.go::AuthConfig.appendRefreshLog",
+   "internal/config/refreshable_log.go::AuthConfig.inspectRefreshLog"
+  ],
+  "title": "stop capping the refresh log size",
+  "body": "The log is now opt-in and lives at a path the user chooses, so gh no\nlonger trims it. To find the last event of an earlier attempt, gh reads\nonly the end of the file, so a long log is never read whole."
+ },
+ {
+  "id": "vuejs_core@960706e",
+  "repo": "vuejs/core",
+  "commit": "b030c8bc7327877efb98aa3d9a58eb287a6ff07a",
+  "answers": [
+   "packages/reactivity/src/effect.ts::removeSub"
+  ],
+  "title": "do not remove dep from depsMap when unsubbed by computed",
+  "body": "follow up of 235ea4772 after discovering regression in vant ecosystem-ci tests"
+ },
+ {
+  "id": "fmtlib_fmt@d93446e",
+  "repo": "fmtlib/fmt",
+  "commit": "b2b9b074d4de754e533b2c9aae681155f1452859",
+  "answers": [
+   "include/fmt/format.h::uint128.operator<<",
+   "include/fmt/format.h::uint128.operator>>"
+  ],
+  "title": "Fix shifting the fallback uint128 by zero",
+  "body": "A shift of 0 evaluated lo_ >> 64 or hi_ << 64, which is undefined."
+ },
+ {
+  "id": "nestjs_nest@2e4656e",
+  "repo": "nestjs/nest",
+  "commit": "599f4747b74829475035197e44e3795a052c4a2d",
+  "answers": [
+   "packages/platform-node/adapters/node-adapter.ts::NodeAdapter.enableCors"
+  ],
+  "title": "fail the request when an async cors origin rejects",
+  "body": "The cors package drops what the options delegate and the origin function\nreturn, so a rejection of an async one (e.g. a failed tenant lookup) was\nleft unhandled. The adapter now passes it to their callback, so the\nrequest fails through the error handler with a 500, as with the\nExpressAdapter. A rejection after the callback was called is logged."
+ },
+ {
+  "id": "catchorg_Catch2@fdfc07e",
+  "repo": "catchorg/Catch2",
+  "commit": "8582805f548e3e091d8d35188f4c3a690f989b0f",
+  "answers": [
+   "src/catch2/internal/catch_preprocessor.hpp::INTERNAL_CATCH_NTTP_1"
+  ],
+  "title": "work around clang 20/21 + libc++ compile failure in TEMPLATE_PRODUCT_TEST_CASE with differing arities",
+  "body": "* fix: work around clang 20/21 + libc++ compile failure in TEMPLATE_PRODUCT_TEST_CASE with differing arities\n\n\n\n* docs: reference llvm/llvm-project#130778 in the clang 20/21 workaround comment\n\n---------"
+ },
+ {
+  "id": "mockito_mockito@3a1a19e",
+  "repo": "mockito/mockito",
+  "commit": "f3c957a74e39a78c31b7fd2e48bf9f4c3a13112c",
+  "answers": [
+   "mockito-core/src/main/java/org/mockito/internal/configuration/MockAnnotationProcessor.java::MockAnnotationProcessor.inferParameterizedType"
+  ],
+  "title": "Add support for generic types in `MockedConstruction` and `MockedStatic`",
+  "body": "MockedStatic and MockedConstruction threw a MockitoException when the\n\nFor instance, MockedConstruction<MyGenericType<String>> was not allowed.\n\nThis commit allows to mock generic types without throwing an exception and\nwithout forcing users to deal with 'raw use of parameterized class' warnings."
+ },
+ {
+  "id": "cli_cli@f45a69e",
+  "repo": "cli/cli",
+  "commit": "ababd3d3a109b0f39b260a173710ef7bfbe15995",
+  "answers": [
+   "pkg/cmd/repo/create/create.go::NewCmdCreate"
+  ],
+  "title": "accept upper-case --hash-algorithm values",
+  "body": "The enum flag accepts values in any letter case but keeps them as typed,\nso --hash-algorithm SHA256 passed validation and then failed in git init\nor in the --source format check. Lowercase the value before using it."
+ },
+ {
+  "id": "catchorg_Catch2@d547cae",
+  "repo": "catchorg/Catch2",
+  "commit": "fee81626d2a4811095c3a39d20fb355eeb954101",
+  "answers": [
+   "src/catch2/benchmark/catch_benchmark.hpp::operator=",
+   "src/catch2/internal/catch_exception_translator_registry.cpp::ExceptionTranslatorRegistry.translateActiveException"
+  ],
+  "title": "Fix bad error reporting for nested exceptions in default configuration",
+  "body": "Bad handling of `TestFailureException` when translating unexpected\nexceptions inside assertion macros led to the unexpected exceptions\nhandling erroring out through throwing the same exception again.\n\nThis was then backstopped by the machinery for handling uncaught\nexceptions from assertions, which is normally used by the\n`CATCH_CONFIG_FAST_COMPILE` machinery, where we assume that it can\nonly be invoked because the assertion macros are not configured to\ncatch assertions."
+ },
+ {
+  "id": "redis_redis@dfc81be",
+  "repo": "redis/redis",
+  "commit": "a4bb3543834eb6a0625fb77f182d424a7a05c1c0",
+  "answers": [
+   "src/cluster_legacy.c::clusterCommandSpecial",
+   "src/cluster_legacy.c::clusterHandleSlaveFailover"
+  ],
+  "title": "Fix cluster failover election timing after rank changes and manual failover requests",
+  "body": "## Background\n\n`failover_auth_time` determines both when an election starts and when it\nexpires. Dynamic rank adjustments can introduce two timing issues in\n#16534 and #16520.\n\n## 1. Prevent premature election expiration\n\nWhen a replica moves ahead in either replica rank or failed primary\nrank, subtracting the full delay can move `failover_auth_time` into the\npast, causing a newly started election to expire prematurely.\n\nFor example, with `cluster-node-timeout 1000`, a replica at rank 3\nschedules an election with a 3800 ms delay. After waiting 3100 ms,\nits rank improves from 3 to 0, reducing the rank-based delay by 3000 ms.\n\n|                         | Before    | After     |\n| ----------------------- | --------- | --------- |\n| Original election delay | 3800 ms   | 3800 ms   |\n| Elapsed time            | 3100 ms   | 3100 ms   |\n| Actual delay adjustment | -3000 ms  | -700 ms   |\n| Adjusted election start | 800 ms    | 3100 ms   |\n| Election age            | 2300 ms   | 0 ms      |\n| Election timeout        | 2000 ms   | 2000 ms   |\n| Election expired        | Yes       | No        |\n\nBefore the fix, the election is already 2300 ms old when the replica\nrequests votes, exceeding the 2000 ms election timeout. After the fix,\nthe replica starts the election immediately with the full voting window.\n\nThis was reproduced in two scenarios:\n\n- **Replica rank 3 → 0:** The replica received a quorum but required a\nsecond election to promote.\n- **Failed primary rank 10 → 0:** The replica scheduled a replacement\nelection just 59 ms after requesting votes.\n\nBoth scenarios succeeded in the first election after the fix.\n\nThe fix combines both rank adjustments, clamps the election start time\nto the current time, and refreshes `auth_age` to preserve the full\nvoting window.\n\n## 2. Prevent pending election delays from blocking manual failover\n\nA pending automatic election delay can exceed the five-second manual\nfailover timeout.\n\nThis was reproduced with 23 primaries and 11 replicas by issuing\n`CLUSTER FAILOVER FORCE` immediately after scheduling an automatic\nelection with failed primary rank 10.\n\n- **Before:** The pending 5696 ms delay caused manual failover to time\nout without requesting votes.\n- **After:** The replica successfully promoted within 189 ms.\n\nThe fix clears the pending automatic election delay when manual failover\nbegins, while preserving elections already in progress."
+ },
+ {
+  "id": "prometheus_prometheus@c57cece",
+  "repo": "prometheus/prometheus",
+  "commit": "1e794b83ad0d1df86c26fc607f87197734b9d9d9",
+  "answers": [
+   "tsdb/tombstones/tombstones.go::ReadTombstones"
+  ],
+  "title": "tsdb/tombstones: prevent panic on truncated tombstone files",
+  "body": "ReadTombstones previously checked len(b) < tombstonesHeaderSize (5) before\nslicing off the trailing 4-byte CRC checksum (b[:len(b)-tombstonesCRCSize]).\nFor files shorter than tombstonesHeaderSize+tombstonesCRCSize (9 bytes):\n\n- 5-7 byte files left only 1-3 bytes before the checksum, causing d.Be32()\n  to fail and return 0, misreporting \"invalid magic number 0\" instead of\n  encoding.ErrInvalidSize.\n- 8-byte files starting with MagicTombstone consumed all 4 bytes in\n  d.Be32(), leaving d.Get() empty and panicking with\n  \"slice bounds out of range [1:0]\" when slicing off the format version byte\n  for CRC verification.\n\nGuard against len(b) < tombstonesHeaderSize+tombstonesCRCSize so all\ntruncated files shorter than header plus checksum return\nencoding.ErrInvalidSize without panicking, while preserving valid minimal\n9-byte empty tombstone files."
+ },
+ {
+  "id": "apache_commons-lang@caf4ffe",
+  "repo": "apache/commons-lang",
+  "commit": "3ed42e82559e2b73e0c4ac7d12d4c0444315101e",
+  "answers": [
+   "src/main/java/org/apache/commons/lang3/ClassUtils.java::ClassUtils.toEncodedName"
+  ],
+  "title": "[LANG-1851] Validate primitive array descriptor dimensions",
+  "body": "Throw the documented IllegalArgumentException for primitive array\ndescriptors exceeding 255 dimensions in getClass and getClassStrict."
+ },
+ {
+  "id": "vuejs_core@35c760f",
+  "repo": "vuejs/core",
+  "commit": "babfb4cbcbf98601d76c1d7653eae8d250ce2710",
+  "answers": [
+   "packages/reactivity/src/computed.ts::ComputedRefImpl.notify",
+   "packages/reactivity/src/effect.ts::refreshComputed"
+  ],
+  "title": "Revert \"fix(reactivity): self-referencing computed should refresh\"",
+  "body": "This reverts commit e84c4a608e9dc96fb2a4a29d538bcc64f26103a2."
+ },
+ {
+  "id": "google_gson@33f760f",
+  "repo": "google/gson",
+  "commit": "d570a7669c3761e4cf9d1533c6143e1df57d1b5c",
+  "answers": [
+   "proto/src/main/java/com/google/gson/protobuf/LegacyProtoTypeAdapterFactory.java::LegacyProtoTypeAdapterFactory.Adapter.read"
+  ],
+  "title": "Fix unsigned protobuf presence mask for bit 31",
+  "body": "* Fix unsigned protobuf presence mask for bit 31\n\n* Format protobuf presence mask expression"
+ },
+ {
+  "id": "cli_cli@75b3e0f",
+  "repo": "cli/cli",
+  "commit": "a04a65e4206ba1a65df759b6d68a9e3abdad80e5",
+  "answers": [
+   "internal/config/refreshable.go::AuthConfig.refreshCredentialForUser",
+   "internal/config/refreshable.go::AuthConfig.withFreshConfigForRefresh"
+  ],
+  "title": "log the start of a refresh before reloading the configuration",
+  "body": "A refresh reloaded the configuration before logging its start, so a\nfailed reload left an end line without a start. The next attempt then\ntook that end as the last event and missed an earlier attempt that was\ncut short. The refresh now takes the lock, logs its start and only then\nreloads, so a failed reload ends like any other attempt."
+ },
+ {
+  "id": "fmtlib_fmt@4ded41f",
+  "repo": "fmtlib/fmt",
+  "commit": "6ba294f5a60de2ae36fb47f3fa1b2836f6c67436",
+  "answers": [
+   "include/fmt/chrono.h::formatter.format"
+  ],
+  "title": "Simplify pre-epoch local_time formatting",
+  "body": "Floor the seconds before calling gmtime instead of adjusting tm_sec, and\nkeep the subsecond remainder in the common duration type, which fixes\noverflow for narrow reps such as duration<int16_t, std::micro>."
+ },
+ {
+  "id": "google_gson@df53d2f",
+  "repo": "google/gson",
+  "commit": "abfef5e8455483b878a8dea14dd42fa55832a56c",
+  "answers": [
+   "proto/src/main/java/com/google/gson/protobuf/LegacyProtoTypeAdapterFactory.java::LegacyProtoTypeAdapterFactory.Adapter"
+  ],
+  "title": "cap bitFieldXXX_ index to prevent OOM in LegacyProtoTypeAdapterFactory",
+  "body": "* fix(proto): cap bitFieldXXX_ index to prevent OOM in LegacyProtoTypeAdapterFactory\n\nLegacyProtoTypeAdapterFactory.buildPresenceMaskFromBitFields() reads\nbitField<N>_ fields from the JSON stream. If an attacker-supplied JSON\ncontains an extremely large index (e.g. bitField67108863_), calling\nBigInteger.shiftLeft(N * 32) allocates N/8 bytes of heap, making it\ntrivial to OOM the JVM from a small input.\n\nFix: compute maxGroupIndex = ceil(fieldWithPresenceToBitIndex.size() / 32)\nand skip any bitField group whose index exceeds that bound, since groups\nbeyond that range cannot affect any presence bit checked by the adapter.\n\nAdds a regression test that verifies a crafted oversized index is silently\nignored while valid fields in the same message are still deserialized.\n\n* fix: add try-catch for NumberFormatException in bitField parsing\n\nThe BIT_FIELD_PATTERN regex already restricts the captured group to\n\\d{1,9} (1-9 decimal digits), which guarantees Integer.parseInt succeeds.\nAdding an explicit try-catch satisfies static-analysis tools (CodeQL)\nthat cannot infer the regex-based invariant.\n\n* fix(proto): simplify OOM fix — tighten BIT_FIELD_PATTERN to \\d{1,4}\n\nReplace the dynamic maxGroupIndex guard with the simpler regex approach\nsuggested in review: limit the captured index to 4 digits (max 9999).\nAny real proto message has far fewer than 9999 bitField groups, so the\nnarrower pattern is a clean fix without added runtime logic.\n\nAlso update the test comment to reflect the new mechanism."
+ },
+ {
+  "id": "axios_axios@f2b903f",
+  "repo": "axios/axios",
+  "commit": "5061879649bb59df593423b1bc782dff734fd13d",
+  "answers": [
+   "lib/utils.js::toJSONObject"
+  ],
+  "title": "* refactor(utils): use WeakSet for cycle detection in toJSONObject",
+  "body": "Replace fixed-size Array(10)+indexOf stack with WeakSet using\nadd-on-descent/delete-on-ascent to preserve path (ancestor-only) semantics.\n\nThe delete on ascent is the critical correctness detail — a naive WeakSet\nswap without delete treats shared DAG siblings as already-seen and drops\nthem as undefined, the exact regression introduced in #7230.\n\nPerf is a secondary benefit: WeakSet.has is O(1) amortised vs O(n)\nArray.indexOf, measurable on deeply nested objects.\n\n- Compress verbose 3-line comment to one line (references #7230)\n- Group new DAG regression tests under describe('cycle / DAG handling')\n\n\n\n* chore: added should serialize non-cyclic structures deeper than the old Array(10) cap\n\n---------"
+ },
+ {
+  "id": "redis_redis@35f863f",
+  "repo": "redis/redis",
+  "commit": "0928bf796f216c51b8da47687097de8dac4cb4bc",
+  "answers": [
+   "src/debug.c::debugCommand",
+   "src/hotkeys.c::hotkeysCommand"
+  ],
+  "title": "Fix HOTKEYS GET collection-duration-ms after 2^31 milliseconds",
+  "body": "HOTKEYS GET kept the collection duration in an int, so tracking that ran\nlonger than 2^31 ms (about 24.8 days, possible with DURATION 0, the\ndefault) was reported truncated, e.g. -2134967295 after 25 days. Keep it\nin an mstime_t, like the start time and the stored duration.\n\nAdd DEBUG HOTKEYS-SHIFT-START, which moves the start of the current\ntracking into the past, so that the test doesn't have to wait 25 days."
+ },
+ {
+  "id": "google_gson@ee61e3f",
+  "repo": "google/gson",
+  "commit": "13be1d104d5a5d39a93ff8202de4e75adbfc40f6",
+  "answers": [
+   "gson/src/main/java/com/google/gson/GsonBuilder.java::GsonBuilder.registerTypeAdapter",
+   "gson/src/main/java/com/google/gson/GsonBuilder.java::GsonBuilder.registerTypeAdapterFactory"
+  ],
+  "title": "Add Troubleshooting Guide entry for custom adapter not being used",
+  "body": "* Add Troubleshooting Guide entry for custom adapter being unused\n\n* Extend documentation\n\n* Fix line endings\n\n* Mention missing adapter in case of \"Expected BEGIN_OBJECT ...\" exception"
+ },
+ {
+  "id": "fmtlib_fmt@225bf7f",
+  "repo": "fmtlib/fmt",
+  "commit": "1ffdc7687f455c2a8c86c5e701e41f3dd41b5490",
+  "answers": [
+   "include/fmt/core.h::basic_format_arg.basic_format_arg",
+   "include/fmt/core.h::value.value"
+  ],
+  "title": "Avoid false positive from `-Wmaybe-uninitialized` in `named_arg_store` constructor",
+  "body": "Since GCC 16, in Debug (meaning `-O0`) builds,\n`-Wmaybe-uninitialized` falsely warns in certain situations where\nyou convert a pointer to a not-yet-initialized variable to pointer-to-const.\n\nAssociated bug report: https://gcc.gnu.org/bugzilla/show_bug.cgi?id=127470"
+ },
+ {
+  "id": "prometheus_prometheus@4ccab8f",
+  "repo": "prometheus/prometheus",
+  "commit": "0c00fa1f442c4abe4ad48cee536fde182ab61f63",
+  "answers": [
+   "storage/remote/otlptranslator/prometheusremotewrite/helper.go::PrometheusConverter.addResourceTargetInfo"
+  ],
+  "title": "address review comments on target_info identifying attributes fix",
+  "body": "Return early on empty resource attributes before counting identifying\nattributes. Make the test table-driven on resource attributes and\nexpected labels, assert exactly one target_info series with its full\nlabel set, and add a case with only service.name."
+ },
+ {
+  "id": "vuejs_core@42f879f",
+  "repo": "vuejs/core",
+  "commit": "d5ada3d2350103904c8538aa613808713c18e6a5",
+  "answers": [
+   "packages/compiler-sfc/src/script/defineModel.ts::processDefineModel"
+  ],
+  "title": "Revert \"fix(compiler-sfc): add error handling for defineModel() without varia…\"",
+  "body": "This reverts commit 00734afef5f7bddbdaee52aa5359a6ef989f32d3."
+ },
+ {
+  "id": "redis_redis@a75d9af",
+  "repo": "redis/redis",
+  "commit": "f2d5698ddf30066ccc92129f1dbe7f9e14056517",
+  "answers": [
+   "src/redis-cli.c::cliFormatReplyCSV",
+   "src/redis-cli.c::cliFormatReplyJson",
+   "src/redis-cli.c::cliFormatReplyRaw",
+   "src/redis-cli.c::cliFormatReplyTTY"
+  ],
+  "title": "Handle RESP3 big number replies in redis-cli",
+  "body": "redis-cli's reply formatters (TTY, raw, CSV, JSON) had no\n`REDIS_REPLY_BIGNUM` case, so any RESP3 big number reply hit the\n\"Unknown reply type: 13\" branch and redis-cli exited with status 1.\n`--json` is affected by default since it uses RESP3.\n\nOutput now:\n- TTY: `(big number) 1234567999999999999999999999999999999`\n- raw / CSV: the digits\n- `--json` / `--quoted-json`: a JSON string,\n`\"1234567999999999999999999999999999999\"`. I went with a string rather\nthan a bare number so JSON parsers don't round it to a double, and it\nmatches what you get over RESP2 (`-2`)."
+ },
+ {
+  "id": "webpack_webpack@4cd85cf",
+  "repo": "webpack/webpack",
+  "commit": "5a41a50ed4b6494e0a91fb179f259100edab406b",
+  "answers": [
+   "lib/config/defaults.js::applyOptimizationDefaults.apply",
+   "lib/javascript/syntax-compression-plugin.js::collectEach",
+   "lib/javascript/syntax-compression-plugin.js::findEscape"
+  ],
+  "title": "inline constants into functions of modules no import cycle reaches",
+  "body": "* perf(minify): inline constants into functions of modules no import cycle reaches\n\nA function declaration of a module body may run before the body's later\n`let` and `const` are set only where something calls it early. Two causes\nkept the compressor from folding such reads:\n\n- Any function or arrow a statement made counted as handing the body's\n  functions out. One that reads only names already set, and names none of\n  the body's function declarations, can run no other early. This applies to\n  `let` and `const` alone; a `var` keeps today's rule.\n- The export getters webpack installs with `__webpack_require__.d` counted\n  as escapes. For a module no import cycle reaches, loaded only by static\n  ESM imports, `import()` or startup, nothing reads them before its body\n  returns. The new AcyclicModuleAnnotationPlugin, applied with the built-in\n  JavaScript minimizer, marks such module functions with\n  `/*#__ACYCLIC_MODULE__*/`, which the compressor reads and never prints.\n\n* chore(changeset): shorten the one-pass minifier entry\n\n* fix(minify): keep the dead zone for accessor getters and other targets\n\nOnly P.d(exports, { key: () => value }) with plain properties counts as\ninstalling later getters. Each fixture case now probes its own export\nbefore the constant is set.\n\n* docs(minify): note the partial exports a failed module leaves cached\n\n* test(defaults): give the default minimizer a compilation hook to tap\n\n* test(javascript): expect the call order #24460 keeps in edited prints\n\nSince #24460 the minifier no longer folds `value=next()` into a global\ncall's arguments, because `next()` may replace that global. Two tests\nadded in #24471 still expected the fold."
+ },
+ {
+  "id": "google_gson@dae37cf",
+  "repo": "google/gson",
+  "commit": "119818bc666d3b9f897d6c0ca7546ce28e9bbcac",
+  "answers": [
+   "gson/src/main/java/com/google/gson/internal/bind/MapTypeAdapterFactory.java::MapTypeAdapterFactory.Adapter.read",
+   "gson/src/main/java/com/google/gson/internal/bind/TypeAdapters.java::TypeAdapters.atomicLongArrayAdapter",
+   "gson/src/main/java/com/google/gson/internal/bind/TypeAdapters.java::TypeAdapters.read"
+  ],
+  "title": "Fix some adapter exceptions not including JSON document location",
+  "body": "* Fix some adapter exceptions not including JSON document location\n\n* Wrap `MalformedURLException` from URL adapter"
+ },
+ {
+  "id": "gin-gonic_gin@1bd0ecf",
+  "repo": "gin-gonic/gin",
+  "commit": "3b08cd7235bd5ad2f055aa9e38135f111f6c5926",
+  "answers": [
+   "context.go::Context.Copy"
+  ],
+  "title": "load Keys under the mutex in Copy",
+  "body": "Copy read c.Keys before RLock. Set stores that field under Lock when the\nmap is created. The race detector reports the unsynchronized access, and\nthe copy can observe a nil header and drop keys Set has already published.\n\nmaps.Clone(nil) returns nil, so the load and the clone belong in the same\ncritical section. Map iteration was already under the mutex."
+ },
+ {
+  "id": "mockito_mockito@9929fcf",
+  "repo": "mockito/mockito",
+  "commit": "42c68ec6330c52f678971a5c95e273809df459a5",
+  "answers": [
+   "mockito-core/src/main/java/org/mockito/Mockito.java::Mockito",
+   "mockito-core/src/main/java/org/mockito/internal/PremainAttach.java::PremainAttach",
+   "mockito-core/src/main/java/org/mockito/internal/PremainAttach.java::PremainAttach.getInstrumentation",
+   "mockito-core/src/main/java/org/mockito/internal/PremainAttach.java::PremainAttach.premain"
+  ],
+  "title": "* Fixes mockito#2398 : Implement global suppress static initialization leveraging javaagent",
+  "body": "* Returns null if matching class has no clinit to suppress\n\n* Deletes clinit instead of simple return\n\n* Revert \"Deletes clinit instead of simple return\"\n\nThis reverts commit 0623f171c7413e24421506415d714e96e76963d4.\n\n* Adds comment to explain why clinit is stubbed but not deleted\n\n* Add test to make sure serialVersionUID is preserved"
+ },
+ {
+  "id": "nestjs_nest@50185ef",
+  "repo": "nestjs/nest",
+  "commit": "e5480f630b2189236c37da01dcfd77d395ca82cc",
+  "answers": [
+   "packages/platform-node/adapters/node-adapter.ts::NodeAdapter.handleStreamError"
+  ],
+  "title": "handle a rejection of an async stream error handler",
+  "body": "A function given to StreamableFile#setErrorHandler() that is async\nreturns a promise, which the adapter dropped, so its rejection was left\nunhandled. Like a throw from the handler, it is now logged and the\nresponse is destroyed, as with the ExpressAdapter."
+ },
+ {
+  "id": "nlohmann_json@81888ff",
+  "repo": "nlohmann/json",
+  "commit": "38cb5d05737c21a470784d1de0dafee3064af497",
+  "answers": [
+   "include/nlohmann/detail/input/binary_reader.hpp::binary_reader",
+   "single_include/nlohmann/json.hpp::binary_reader"
+  ],
+  "title": "Report a missing 0xFF after a final BON8 string also without strict",
+  "body": "A BON8 string ends at the first byte that cannot continue it. When a\nstring ends a value and is not terminated by 0xFF, that byte belongs to\nwhatever follows the value, but the reader has already taken it from the\ninput and keeps it in its push-back buffer. With strict = true the\nend-of-input check reports it; with strict = false the buffer was\ndiscarded, so a following value in a stream lost its first byte or bytes\nwithout an error ({0x61, 0x90} read \"a\" and then dropped the 0 that\nfollows).\n\nReport parse_error.110 \"string at the end of the value is not terminated\nby 0xFF\" when the push-back buffer is not empty once a BON8 value is\ncomplete and strict is false, as bon8.md requires the final 0xFF. Output\nof to_bon8 always has it, so canonical input is not affected."
+ }
+]

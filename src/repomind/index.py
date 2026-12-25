@@ -21,7 +21,7 @@ from repomind.errors import RepoMindError
 from repomind.source import RepoId
 
 # Changing how chunks are stored or split needs a new number.
-FORMAT = 1
+FORMAT = 2
 
 MAX_WORDS = 200  # In one search. More only makes it slower.
 
