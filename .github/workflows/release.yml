@@ -1,0 +1,45 @@
+# Publishes a release when a tag such as v1.0.0 is pushed.
+name: Release
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - run: pip install --editable ".[dev]" build pip-audit
+      - run: ruff check .
+      - run: mypy
+      - run: pytest
+      - run: node --test tests/*.test.mjs
+      - name: Check for known vulnerabilities
+        run: pip-audit --skip-editable
+
+      - name: Build the package and the release notes
+        run: python scripts/build_release.py "$GITHUB_REF_NAME"
+
+      - name: Try the package like a new user
+        run: |
+          python -m venv /tmp/user
+          /tmp/user/bin/pip install dist/*.whl
+          cd /tmp
+          test "$(/tmp/user/bin/python -m repomind --version)" = "RepoMind ${GITHUB_REF_NAME#v}"
+          /tmp/user/bin/python -m repomind find pallets/click "how are options parsed"
+          /tmp/user/bin/python -m repomind open --no-browser &
+          curl --silent --fail --retry 20 --retry-connrefused --retry-delay 1 \
+            http://localhost:8321/web/app.js > /dev/null
+
+      - name: Publish the release
+        run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "$GITHUB_REF_NAME" --notes-file release-notes.md

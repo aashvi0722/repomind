@@ -3,6 +3,7 @@
 import argparse
 import sys
 from collections.abc import Sequence
+from importlib.metadata import version
 
 from repomind.config import Settings
 from repomind.errors import RepoMindError
@@ -26,7 +27,10 @@ def main(args: Sequence[str] | None = None) -> int:
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="repomind", description="Find your way around any repo.")
+    parser = argparse.ArgumentParser(
+        prog="repomind", description="Find the code behind a GitHub issue."
+    )
+    parser.add_argument("--version", action="version", version=f"RepoMind {version('repomind')}")
     commands = parser.add_subparsers(dest="command")
     parser.set_defaults(command="open", port=PORT, no_browser=False)
     page = commands.add_parser("open", help="open the web page (default)")
@@ -72,6 +76,9 @@ def _run(options: argparse.Namespace, mind: RepoMind) -> None:
             print(f"{info.repo}  {info.commit[:7]}  {info.files} files  {info.created:%Y-%m-%d}")
         return
     repo = RepoId.parse(options.repo)
+    if options.command in ("find", "ask") and not mind.indexes.get(repo):
+        print(f"Downloading {repo} and reading its code...", file=sys.stderr)
+        mind.add(repo)
     match options.command:
         case "add":
             info = mind.add(repo)

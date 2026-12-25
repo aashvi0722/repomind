@@ -4,10 +4,22 @@ build-backend = "hatchling.build"
 
 [project]
 name = "repomind"
-version = "0.4.0"
+version = "1.0.0"
 description = "Paste a GitHub issue, and see which code it is about."
 readme = "README.md"
 requires-python = ">=3.11"
+license = "MIT AND OFL-1.1"
+license-files = ["LICENSE", "src/repomind/web/fonts/*-LICENSE.txt"]
+authors = [{ name = "aashvi0722" }]
+keywords = ["open source", "github issues", "code search", "gsoc", "learning"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Education",
+    "Programming Language :: Python :: 3",
+    "Topic :: Software Development",
+    "Private :: Do Not Upload", # The name belongs to another project on PyPI.
+]
 dependencies = [
     "fastapi>=0.115",
     "requests>=2.32",
@@ -23,8 +35,15 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["httpx2", "mypy>=1.13", "pytest>=8.3", "pytest-cov>=6", "ruff>=0.8", "types-requests"]
 
+[project.urls]
+Homepage = "https://github.com/aashvi0722/repomind"
+Changelog = "https://github.com/aashvi0722/repomind/blob/main/CHANGELOG.md"
+
 [project.scripts]
 repomind = "repomind.cli:main"
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "CHANGELOG.md", "LICENSE", "README.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -41,8 +60,9 @@ ignore = ["SIM905"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S"]
+"scripts/*" = ["S"]
 "benchmarks/*" = ["S"]
 
 [tool.mypy]
 strict = true
-files = ["src"]
+files = ["src", "scripts"]
