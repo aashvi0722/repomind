@@ -2,11 +2,25 @@
 
 [![CI](https://github.com/aashvi0722/repomind/actions/workflows/ci.yml/badge.svg)](https://github.com/aashvi0722/repomind/actions/workflows/ci.yml)
 
-**Find your way around any GitHub repository.** Ask a question in plain English, and see the
-exact code that answers it. Free, and private: with a local AI, nothing leaves your computer.
+**Paste a GitHub issue, and see the code behind it.** RepoMind reads the whole project and shows
+the five most likely places to look, so your first open source contribution starts in the right
+file. It is free, needs no account, and runs on your own computer.
 
-> RepoMind is becoming a guide for new open source contributors: paste a GitHub issue, and see
-> which code it is about. This version is the foundation, and reads Python projects.
+```
+https://github.com/psf/requests/issues/3829
+"Session.verify=False ignored when REQUESTS_CA_BUNDLE environment variable is set"
+
+1. src/requests/sessions.py:831-868   Session.merge_environment_settings
+2. src/requests/sessions.py:442-503   Session.__init__
+...
+```
+
+- See the whole file with the important lines marked, and jump to it on GitHub.
+- See which tests belong to it, and whether somebody already works on the issue.
+- Ask questions about the code, answered by a free AI on your own computer. This is optional.
+
+RepoMind shows you where to look. Understanding and fixing the code is up to you. It reads Python
+projects for now, and other languages are planned.
 
 ## Quick start
 
@@ -18,11 +32,16 @@ cd repomind
 python -m venv .venv
 .venv\Scripts\activate          # Linux and macOS: source .venv/bin/activate
 pip install -e .
-python -m streamlit run src/repomind/app.py
+python -m repomind
 ```
 
-Finding code works right away. For written answers, install [Ollama](https://ollama.com),
-which runs an AI on your own computer for free, and download a model:
+Your browser opens the page. A large project takes a few seconds the first time, and is saved
+for the next issue.
+
+**Shortcut:** replace `github.com` with `localhost:8321` in the address of any issue.
+**Keys:** `1` to `5` open the places, and `/` starts a new search.
+
+For answers to your questions, install [Ollama](https://ollama.com) and download a model:
 
 ```sh
 ollama pull qwen2.5:3b
@@ -30,44 +49,50 @@ ollama pull qwen2.5:3b
 
 ### On the command line
 
-If Windows blocks the `repomind` command, use `python -m repomind` instead.
-
 ```sh
-repomind add psf/requests                            # download and index
-repomind find psf/requests "how are redirects handled"  # show the code, no AI needed
-repomind find psf/requests "redirects" --tests       # show the tests
-repomind ask psf/requests "how are redirects handled"   # get a written answer
-repomind list
-repomind remove psf/requests
+python -m repomind issue psf/requests#3829                     # where to look
+python -m repomind find psf/requests "how are redirects handled"  # search with your own words
+python -m repomind ask psf/requests "how are redirects handled"   # get a written answer
+python -m repomind --help                                      # everything else
 ```
 
 ## How it works
 
 ```mermaid
 flowchart LR
-    link([GitHub link]) --> download[Download<br/>one version] --> split[Split into functions<br/>and classes] --> index[(Search index<br/>on your disk)]
-    question([Question]) --> search[Find the<br/>best code] --> prompt[Fit it into<br/>the prompt] --> ai[AI] --> answer([Answer and<br/>sources])
-    index --> search
+    link([Issue link]) --> issue[Read the issue<br/>from GitHub] --> rank[Rank the code]
+    issue --> download[Download<br/>the project] --> split[Split into functions<br/>and classes] --> index[(Search index<br/>on your disk)]
+    index --> rank --> page([Places, reasons<br/>and tests])
+    page -. a question .-> ai[AI, optional]
 ```
 
 - **Splitting by meaning.** Python's own parser finds the functions and classes, so results
-  are complete pieces of code with exact line numbers. Every line can be found.
+  are complete pieces of code with exact line numbers.
 - **Search that understands code.** `HTTPAdapter` and `max_retries` match "http adapter" and
   "retry". Tests are listed separately, because they would hide the code they check.
+- **Rules for issues.** The title and the description are searched separately and added up, so a
+  long description cannot drown the title. Functions count more if the issue names them, or if
+  they are part of its error trace.
+- **Always up to date.** After an hour, RepoMind asks GitHub whether the project has changed.
 - **Fast.** Django, with 2,900 files, is indexed in 12 seconds and searched in 0.2.
 
-## How good is the search?
+## How good is it?
 
-`python benchmarks/run.py` asks 40 questions about two well-known projects, and checks whether
-the right function is found. CI fails if the score drops.
+`python benchmarks/issues.py` takes 81 real issues from 12 projects, such as Django, matplotlib
+and pytest, and searches the code as it was before the fix. A result is right if the project's
+own fix changed that function or file. These issues were not used to choose the rules.
 
-| | First result is right | Right code in the first 5 |
-|---|---|---|
-| First version (TF-IDF, mixed with tests) | 20% | 50% |
-| **Now** (BM25, tests kept apart) | **45%** | **72%** |
+| | Right function first | Right function in the first 5 | Right file in the first 5 |
+|---|---|---|---|
+| Searching for the title | 16% | 41% | 64% |
+| **RepoMind** | **27%** | **54%** | **75%** |
 
-40 questions are a small sample, written by the makers of RepoMind. Most misses are questions
-that share no words with the code. Searching by meaning is the next step.
+So the right place is often in the list, but not always. Many misses are one function away from
+the right one, which is why RepoMind shows whole files. The issues are part of
+[SWE-bench Lite](https://github.com/SWE-bench/SWE-bench) (MIT license).
+
+`python benchmarks/run.py` does the same for 40 questions in plain English: 72% have the right
+code in the first 5. CI fails if either score drops.
 
 ## Settings
 
@@ -77,6 +102,7 @@ that share no words with the code. Searching by meaning is the next step.
 | `REPOMIND_AI_MODEL` | `qwen2.5:3b` | Name of the model |
 | `REPOMIND_AI_KEY` | none | Key, if the service needs one |
 | `REPOMIND_AI_CONTEXT` | `4096` | Longest prompt plus answer, in tokens |
+| `REPOMIND_GITHUB_TOKEN` | none | Read more than 60 issues an hour. The token needs no permissions |
 | `REPOMIND_DATA` | `.repomind` in your home folder | Where indexes are kept |
 
 To share one AI with a group, put [api-gateway](https://github.com/aashvi0722/api-gateway) in
@@ -97,23 +123,27 @@ A repository can contain anything, so RepoMind treats it as untrusted:
 - Only `https://github.com` can be downloaded from. Your GitHub login is never used.
 - Links inside a repository cannot reach your own files.
 - Downloads have a time and size limit, and are deleted after indexing.
-- Images in answers are not loaded, because hidden instructions in the code could use them to
-  send data away.
-- The web page can only be opened on your own computer.
+- Issues, code and answers are shown as plain text, never as HTML. The page loads nothing from
+  other websites, so hidden instructions in the code cannot send your data away.
+- The page can only be opened on your own computer, and other websites that are open in your
+  browser cannot use it.
 
-AI answers can be wrong. Always check them against the code that is shown below them.
+AI answers can be wrong. Always check them against the code they are based on.
 
 ## Project layout
 
 ```
-src/repomind/source.py     downloads repositories and reads files
+src/repomind/issues.py     reads issues from GitHub
+src/repomind/source.py     downloads projects and reads files
 src/repomind/chunking.py   splits files into functions and classes
 src/repomind/index.py      saves and searches the index
+src/repomind/ranking.py    decides which code an issue is about
 src/repomind/ai.py         talks to the AI
 src/repomind/service.py    combines the parts above
+src/repomind/server.py     web server, only for this computer
+src/repomind/web/          web page, in plain HTML, CSS and JavaScript
 src/repomind/cli.py        command line
-src/repomind/app.py        web page
-benchmarks/                measures the search
+benchmarks/                measures the results
 ```
 
 ## Development
@@ -121,5 +151,10 @@ benchmarks/                measures the search
 ```sh
 pip install -e ".[dev]"
 ruff check . && ruff format --check . && mypy && pytest
+node --test tests/highlight.test.mjs
+python benchmarks/issues.py --every 3 --misses
 python benchmarks/run.py --misses
 ```
+
+The fonts [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) and
+[IBM Plex Sans](https://github.com/IBM/plex) are included under the SIL Open Font License.

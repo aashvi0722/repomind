@@ -18,6 +18,8 @@ class Settings:
     ai_key: str = field(default="", repr=False)
     # The longest prompt plus answer, in tokens. Ollama's own default is 4096.
     ai_context: int = 4096
+    # Optional. Raises the number of issues that GitHub lets you read in an hour.
+    github_token: str = field(default="", repr=False)
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] = os.environ) -> "Settings":
@@ -27,6 +29,7 @@ class Settings:
             ai_model=env.get("REPOMIND_AI_MODEL") or cls.ai_model,
             ai_key=env.get("REPOMIND_AI_KEY", "").strip(),
             ai_context=_integer(env, "REPOMIND_AI_CONTEXT", cls.ai_context, minimum=2048),
+            github_token=env.get("REPOMIND_GITHUB_TOKEN", "").strip(),
         )
         url = urlsplit(settings.ai_url)
         if url.scheme not in ("http", "https") or not url.hostname:

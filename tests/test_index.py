@@ -5,7 +5,7 @@ from contextlib import closing
 import pytest
 from conftest import SHOP
 
-from repomind.chunking import chunk_files
+from repomind.chunking import Chunk, chunk_files
 from repomind.errors import RepoMindError
 from repomind.index import IndexStore, words
 from repomind.source import RepoId, SourceFile
@@ -97,3 +97,28 @@ def test_many_readers_at_once(store: IndexStore) -> None:
     for thread in threads:
         thread.join()
     assert len(results) == 20 and set(results) == {results[0]} and results[0] > 0
+
+
+def test_repeated_words_count_more(settings) -> None:
+    store = IndexStore(settings.data_dir)
+    repo = RepoId("me", "shop")
+    chunks = [
+        Chunk("a.py", "x", "function", 1, 1, "apple"),
+        Chunk("b.py", "y", "function", 1, 1, "pear"),
+    ]
+    store.save(repo, "abc", 2, chunks)
+    text = "apple pear pear"
+    once = {hit.chunk.path: hit.score for hit in store.search(repo, text)}
+    more = {hit.chunk.path: hit.score for hit in store.search(repo, text, repeats=5)}
+    assert once["b.py"] == once["a.py"] == more["a.py"] < more["b.py"]
+
+
+def test_puts_files_together_again(settings) -> None:
+    store = IndexStore(settings.data_dir)
+    repo = RepoId("me", "shop")
+    text = "\n# é\nimport a\n\n\nclass B:\n\n    def c(self):\n        pass\n\n    d = 1\n\n\ne = 2"
+    store.save(repo, "abc", 1, chunk_files([SourceFile("a.py", text)]))
+    assert store.file(repo, "a.py") == text
+    assert store.file(repo, "b.py") is None
+    assert store.at(repo, "a.py", 9).name == "B.c"
+    assert store.at(repo, "a.py", 99) is None

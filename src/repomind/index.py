@@ -9,7 +9,8 @@ import os
 import re
 import sqlite3
 import tempfile
-from collections.abc import Iterable, Iterator
+from collections import Counter
+from collections.abc import Collection, Iterable, Iterator
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -21,6 +22,8 @@ from repomind.source import RepoId
 
 # Changing how chunks are stored or split needs a new number.
 FORMAT = 1
+
+MAX_WORDS = 200  # In one search. More only makes it slower.
 
 _SCHEMA = f"""
 PRAGMA user_version = {FORMAT};
@@ -39,7 +42,7 @@ _WORD = re.compile(r"[^\W_]+")
 _CAMEL = re.compile(r"[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+|\d+")
 
 # Words in questions that say nothing about the code.
-_STOP_WORDS = frozenset(
+STOP_WORDS = frozenset(
     "a about an and any are as at be been by can could do does doing done for from get gets had "
     "has have how i if in into is it its me my no not of on or our should so some than that the "
     "their them then there these they this those to use used uses using was we were what when "
@@ -118,16 +121,16 @@ class IndexStore:
         return existed
 
     def search(
-        self, repo: RepoId, question: str, *, tests: bool = False, limit: int = 8
+        self, repo: RepoId, text: str, *, tests: bool = False, limit: int = 8, repeats: int = 1
     ) -> list[Hit]:
         """Find code, or tests. They are never mixed, because tests repeat the words of
-        the code they check, and would push it out of the results."""
-        if not self.get(repo):
-            raise RepoMindError(f"{repo} has not been indexed yet.")
-        query = _query(question)
+        the code they check, and would push it out of the results.
+
+        A word that the text repeats counts up to "repeats" times."""
+        query = _query(text, repeats)
         if not query:
             return []
-        with _open(self._path(repo)) as db:
+        with self._read(repo) as db:
             rows = db.execute(
                 f"""
                 SELECT c.path, c.name, c.kind, c.start, c."end", c.code, -bm25(words, {_WEIGHTS})
@@ -138,6 +141,55 @@ class IndexStore:
                 (query, tests, limit),
             ).fetchall()
         return [Hit(Chunk(*row[:6]), row[6]) for row in rows]
+
+    def defined(self, repo: RepoId, names: Collection[str], *, tests: bool = False) -> list[Chunk]:
+        """Find functions and classes by their exact name, without the class around them."""
+        with self._read(repo) as db:
+            rows = db.execute("SELECT id, name FROM chunks WHERE is_test = ?", (tests,))
+            ids = [id for id, name in rows if name.rpartition(".")[2] in names]
+            return [_select(db, "id = ?", id)[0] for id in ids]
+
+    def frequency(self, repo: RepoId, terms: Iterable[str]) -> dict[str, int]:
+        """Count the pieces of code that contain each term. Few means that it says a lot."""
+        with self._read(repo) as db:
+            count = "SELECT count(*) FROM words WHERE words MATCH ?"
+            return {
+                term: db.execute(count, (f'"{" ".join(_WORD.findall(term))}"',)).fetchone()[0]
+                for term in terms
+            }
+
+    def at(self, repo: RepoId, path: str, line: int) -> Chunk | None:
+        """Return the piece of code that contains a line."""
+        with self._read(repo) as db:
+            found = _select(db, 'path = ? AND start <= ? AND "end" >= ?', path, line, line)
+        return found[0] if found else None
+
+    def file(self, repo: RepoId, path: str) -> str | None:
+        """Put a file together again. Every line that is not blank is in one of its pieces."""
+        with self._read(repo) as db:
+            pieces = _select(db, "path = ?", path)
+        if not pieces:
+            return None
+        lines = [""] * max(piece.end for piece in pieces)
+        for piece in pieces:
+            for number, line in enumerate(piece.code.split("\n"), piece.start):
+                lines[number - 1] = line
+        return "\n".join(lines)
+
+    @contextmanager
+    def _read(self, repo: RepoId) -> Iterator[sqlite3.Connection]:
+        if not self.get(repo):
+            raise RepoMindError(f"{repo} has not been indexed yet.")
+        with _open(self._path(repo)) as db:
+            yield db
+
+
+def _select(db: sqlite3.Connection, condition: str, *values: object) -> list[Chunk]:
+    rows = db.execute(
+        f'SELECT path, name, kind, start, "end", code FROM chunks WHERE {condition}',  # noqa: S608
+        values,
+    )
+    return [Chunk(*row) for row in rows]
 
 
 def _write(db: sqlite3.Connection, chunks: Iterable[Chunk]) -> int:
@@ -154,10 +206,14 @@ def _write(db: sqlite3.Connection, chunks: Iterable[Chunk]) -> int:
     return count
 
 
-def _query(question: str) -> str:
+def _query(text: str, repeats: int) -> str:
     """Build a search for any of the words. Quotes keep them from being read as commands."""
-    wanted = [w for w in dict.fromkeys(words(question)) if w not in _STOP_WORDS and len(w) > 1]
-    return " OR ".join(f'"{word}"' for word in wanted[:200])
+    counts = Counter(w for w in words(text) if w not in STOP_WORDS and len(w) > 1)
+    return " OR ".join(
+        f'"{word}"'
+        for word, count in list(counts.items())[:MAX_WORDS]
+        for _ in range(min(count, repeats))
+    )
 
 
 @contextmanager

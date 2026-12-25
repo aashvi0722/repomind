@@ -41,11 +41,12 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install --editable .
+      - run: node --test tests/highlight.test.mjs
       - name: The search must stay good
-        run: python benchmarks/run.py --minimum 0.7
+        run: |
+          python benchmarks/run.py --minimum 0.7
+          python benchmarks/issues.py --every 3 --minimum 0.5
       - name: Check for known vulnerabilities
         run: |
           pip install pip-audit
-          # Needs image arithmetic, which RepoMind never does. Pillow, which Streamlit
-          # brings along, fixes it in 13.1.0. Remove this once that is released.
-          pip-audit --skip-editable --ignore-vuln CVE-2026-137940
+          pip-audit --skip-editable
