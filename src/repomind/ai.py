@@ -1,6 +1,7 @@
 """Talks to an AI model through an OpenAI-compatible API."""
 
 import json
+import re
 from collections.abc import Iterator, Sequence
 from typing import Any, Literal, Protocol, TypedDict
 
@@ -52,7 +53,7 @@ class ChatModel:
                 allow_redirects=False,  # The question contains code, so it goes nowhere else.
             ) as response:  # fmt: skip
                 if response.status_code != requests.codes.ok:
-                    raise RepoMindError(_explain(response.status_code, settings.ai_model))
+                    raise RepoMindError(_explain(response, settings.ai_model))
                 yield from _not_empty(_limited(_read(response)))
         except requests.ConnectionError as error:
             # A time limit that passes during the answer is reported as this, too.
@@ -127,8 +128,17 @@ def _not_empty(parts: Iterator[str]) -> Iterator[str]:
         raise RepoMindError("The AI sent an empty answer. Please try again.")
 
 
-def _explain(status: int, model: str) -> str:
-    match status:
+def _explain(response: requests.Response, model: str) -> str:
+    # What the service says is only used to recognise the problem, and never shown.
+    details = response.raw.read(2_000, decode_content=True).decode(errors="replace").lower()
+    if response.status_code == 500 and re.search(r"cuda|gpu|vulkan|rocm|metal", details):
+        return (
+            f'The graphics card could not run the AI model "{model}". Try a smaller model, or '
+            "see README.md for how to run it without the graphics card."
+        )
+    if response.status_code == 500 and "memory" in details:
+        return f'There is not enough free memory for the AI model "{model}". Try a smaller one.'
+    match response.status_code:
         case 401 | 403:
             return "The AI service refused the key. Check REPOMIND_AI_KEY."
         case 404:
@@ -137,5 +147,5 @@ def _explain(status: int, model: str) -> str:
             return "The AI service says that a rate limit or budget has been reached."
         case 502 | 503 | 504:
             return "The AI is not available right now. Please try again in a moment."
-        case _:
+        case status:
             return f"The AI service answered with an error (status {status})."

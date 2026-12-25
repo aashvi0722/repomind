@@ -103,3 +103,47 @@ def test_long_texts_stay_fast(store) -> None:
 def test_the_title_is_not_drowned_by_a_long_text(store) -> None:
     text = "The database server has a count of 3. Send the address of the server."
     assert rank(store, SHOP, "discount", text)[0].chunk.name == "apply_discount"
+
+
+@pytest.mark.parametrize(
+    ("path", "code", "trace"),
+    [
+        ("lib/cart.js", "class Cart {\n  total() {}\n}",
+         "    at Cart.total (/app/node_modules/shop/lib/cart.js:2:5)\n    at main (/app/x.js:1:1)"),
+        ("lib/cart.js", "const total = () => {}",
+         "at async Object.total [as x] (C:\\lib\\cart.js:1:5)"),
+        ("src/main/java/com/shop/Cart.java", "class Cart {\n  void total() {}\n}",
+         "java.lang.Error: x\n\tat com.shop.Cart.total(Cart.java:2)\n\tat a.B.c(B.java:1)"),
+        ("src/main/java/com/shop/Cart.java", "class Cart {\n  Cart() {}\n}",
+         "\tat com.shop.Cart.<init>(Cart.java:2)"),
+        ("cart/cart.go", "func (c *Cart) Total(a int) {}",
+         "panic: x\n\ngoroutine 1 [running]:\ngithub.com/me/shop/cart.(*Cart).Total(0x1, 0x2)\n"
+         "\t/go/src/shop/cart/cart.go:1 +0x1d"),
+        ("src/cart.cpp", "int shop::Cart::total(int a) { return 1; }",
+         "#0  0x00007f3 in shop::Cart::total (this=0x1, a=2) at /home/me/src/cart.cpp:1"),
+    ],
+)  # fmt: skip
+def test_reads_error_traces_of_all_languages(settings, path, code, trace) -> None:
+    store = IndexStore(settings.data_dir)
+    files = [SourceFile(path, code), SourceFile("other.py", "def total(): pass")]
+    store.save(SHOP, "abc", 2, chunk_files(files))
+    place = rank(store, SHOP, "crash", trace)[0]
+    assert (place.chunk.path, place.reason) == (path, Reason.TRACE)
+
+
+def test_strange_traces_stay_fast(store) -> None:
+    for part in ("at a.", "#1 a ", "at (", "a.b(\n\t", "(((", "a/" * 9 + "("):
+        rank(store, SHOP, "x", part * 3_000)
+
+
+def test_copies_of_the_code_are_shown_once(settings) -> None:
+    store = IndexStore(settings.data_dir)
+    code = "int discount(int a) {\n  return a;\n}\n"
+    files = [
+        SourceFile("a.h", "int first;\n" * 50 + code),
+        SourceFile("src/shop/price/total.h", "int x;\n" + code),
+        SourceFile("src/other.h", code.replace("return a", "return 2 * a")),
+    ]
+    store.save(SHOP, "abc", 3, chunk_files(files))
+    places = rank(store, SHOP, "discount", "")
+    assert sorted(p.chunk.path for p in places) == ["src/other.h", "src/shop/price/total.h"]

@@ -1,6 +1,6 @@
 import { render } from "./answer.js";
 import * as api from "./api.js";
-import { highlight } from "./highlight.js";
+import { highlight, languageName } from "./highlight.js";
 
 const EXAMPLES = [
   { link: "psf/requests#3829", title: "Session.verify=False ignored when REQUESTS_CA_BUNDLE is set" },
@@ -178,7 +178,7 @@ function showGuide(guide) {
   $("tests").replaceChildren(...guide.tests.map((place) => placeButton(place)));
   if (!guide.tests.length) $("tests").append(make("li", { className: "none", textContent: "No matching tests found." }));
   if (!guide.places.length) {
-    const text = "No matching code found. The issue may be about something outside the Python code.";
+    const text = "No matching code found. The issue may be about something that is not in the code, such as the documentation.";
     $("places").append(make("li", { className: "none", textContent: text }));
   }
 
@@ -233,7 +233,7 @@ async function showPlace(place, { scroll = false } = {}) {
   const path = place.path.split("/").map(encodeURIComponent).join("/");
   $("code-link").href = `${guide.code.url}/blob/${guide.code.commit}/${path}#L${place.start}-L${place.end}`;
   $("why").replaceChildren(...explainPlace(place));
-  $("status-file").textContent = `Python, lines ${place.start} to ${place.end}`;
+  $("status-file").textContent = `${languageName(place.path)}, lines ${place.start} to ${place.end}`;
   for (const button of document.querySelectorAll(".places button")) {
     button.setAttribute("aria-pressed", button.place === place);
   }
@@ -306,7 +306,7 @@ function closeTab(place) {
 function showCode(text, place) {
   const container = $("lines");
   if (container.dataset.path !== place.path) {
-    const lines = highlight(text).map((parts, i) => {
+    const lines = highlight(text, place.path).map((parts, i) => {
       const line = make("div", { className: "line" }, ...parts.map(([kind, part]) => (kind ? make("span", { className: kind, textContent: part }) : part)));
       line.dataset.number = i + 1; // Shown by the style sheet, so copied code has no numbers.
       return line;

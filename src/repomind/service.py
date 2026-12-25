@@ -1,18 +1,21 @@
 """What RepoMind can do. The command line and the web page are both built on this."""
 
+import re
 import threading
+from collections import Counter
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 from repomind.ai import ChatModel, Message, Model
-from repomind.chunking import SUFFIXES, Chunk, chunk_files
+from repomind.chunking import Chunk, chunk_files
 from repomind.citations import Check, check
 from repomind.config import Settings
 from repomind.errors import RepoMindError
 from repomind.index import IndexStore, RepoInfo
 from repomind.issues import Issue, IssueId, fetch_issue
+from repomind.languages import SUFFIXES
 from repomind.ranking import Place, rank
 from repomind.source import RepoId, download, latest_commit, read_files
 from repomind.tutor import without_fix
@@ -22,7 +25,8 @@ MAX_QUESTION_CHARS = 2_000
 ANSWER_TOKENS = 700
 MAX_TITLE_CHARS = 300
 MAX_EXCHANGES = 2
-MAX_PIECES = 3  # More code makes small models talk about things that do not matter.
+MAX_CALLED = 2
+MAX_PIECES = 4  # More code makes small models talk about things that do not matter.
 # Shares of the prompt. The code needs most of it.
 ISSUE_SHARE = 1 / 6
 EARLIER_SHARE = 1 / 14  # For every question and answer.
@@ -66,6 +70,8 @@ Explain this issue in simple words. Use exactly these three lines:
 Then explain each technical term in one short sentence.
 Use only what the issue says, and do not suggest a fix.
 """
+
+_CALL = re.compile(r"(\b(?:self|this|cls)\.|\.)?\b([A-Za-z_]\w*)\s*\(")
 
 NOTHING_FOUND = (
     "I found no code that matches this question. Try words that could appear in the code, "
@@ -147,7 +153,7 @@ class RepoMind:
             files = read_files(checkout.root, SUFFIXES)
             chunks = chunk_files(files)
             if not chunks:
-                raise RepoMindError(f"{repo} contains no Python code, which is all I can read yet.")
+                raise RepoMindError(f"{repo} contains no code in a language that I can read yet.")
             return self.indexes.save(repo, checkout.commit, len(files), chunks)
 
     def find(
@@ -182,7 +188,9 @@ class RepoMind:
         self._check_question(question)
         found = self.find(repo, (question + before)[:MAX_QUESTION_CHARS])
         if about:
-            found = [about, *(chunk for chunk in found if chunk != about)]
+            # An answer is often in a function that this code calls.
+            first = [about, *self._called_by(repo, about)]
+            found = [*first, *(chunk for chunk in found if chunk not in first)]
         found = found[:MAX_PIECES]
         if not found:
             yield NOTHING_FOUND
@@ -207,6 +215,26 @@ class RepoMind:
         # Not the earlier answers: a name that the AI made up there is still made up.
         known = " ".join((question, issue, *(exchange.question for exchange in history)))
         yield Answer(text, sources, check(self.indexes, repo, text, sources, known))
+
+    def _called_by(self, repo: RepoId, code: Chunk) -> list[Chunk]:
+        """Find the functions that a piece of code calls, starting with the most used."""
+        matches = _CALL.findall(code.code)
+        calls = Counter(name for _, name in matches)
+        own = {name for owner, name in matches if owner != "."}  # Not called on something else.
+        chunks = self.indexes.defined(repo, calls.keys())
+        by_name: dict[str, list[Chunk]] = {}
+        for chunk in chunks:
+            by_name.setdefault(chunk.name.rpartition(".")[2], []).append(chunk)
+        found = []
+        for name, _ in calls.most_common():
+            same = by_name.get(name, [])
+            nearby = [chunk for chunk in same if chunk.path == code.path and name in own]
+            # A name such as "get" can mean many functions, and then it is unclear which.
+            for options in (nearby, same):
+                if len(options) == 1 and options[0].name != code.name:
+                    found.append(options[0])
+                    break
+        return found[:MAX_CALLED]
 
     def explain(self, title: str, body: str) -> Iterator[str]:
         """Say what an issue is about in simple words."""

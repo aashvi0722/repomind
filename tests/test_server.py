@@ -84,7 +84,7 @@ def test_errors_are_shown(client, replies, github, github_issue, caplog) -> None
     assert "was not found" in open_issue(client)[-1]["error"]
     github({"readme.md": "Hi"})
     github_issue()
-    assert "no Python code" in open_issue(client)[-1]["error"]
+    assert "no code in a language" in open_issue(client)[-1]["error"]
 
 
 def test_unexpected_errors_reveal_nothing(client, monkeypatch, caplog) -> None:

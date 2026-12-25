@@ -46,6 +46,7 @@ jobs:
         run: |
           python benchmarks/run.py --minimum 0.7
           python benchmarks/issues.py --every 3 --minimum 0.5
+          python benchmarks/issues.py --set fixes --every 12 --minimum 0.5
       - name: Check for known vulnerabilities
         run: |
           pip install pip-audit

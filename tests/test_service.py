@@ -11,6 +11,7 @@ from repomind.service import (
     ANSWER_TOKENS,
     CHARS_PER_TOKEN,
     FOLLOW_UP,
+    MAX_PIECES,
     NOTHING_FOUND,
     Exchange,
     RepoMind,
@@ -44,10 +45,10 @@ def test_adding_again_updates(settings: Settings, github) -> None:
     assert [c.name for c in mind.find(REPO, "new")] == ["new"]
 
 
-def test_repository_without_python(settings: Settings, github) -> None:
-    github({"main.c": "int main;", "empty.py": "\n"})
+def test_repository_without_code(settings: Settings, github) -> None:
+    github({"notes.md": "# Hi", "empty.py": "\n"})
     mind = RepoMind(settings, FakeModel())
-    with pytest.raises(RepoMindError, match="no Python code"):
+    with pytest.raises(RepoMindError, match="no code in a language"):
         mind.add(REPO)
     assert mind.indexes.all() == []
 
@@ -225,4 +226,40 @@ def test_the_ai_gets_only_the_best_code(settings, github) -> None:
     github({"a.py": "\n\n".join(f"def discount_{i}():\n    pass" for i in range(9))})
     mind = RepoMind(settings, FakeModel())
     mind.add(REPO)
-    assert len(ask(mind, REPO, "discount").sources) == 3
+    assert len(ask(mind, REPO, "discount").sources) == MAX_PIECES
+
+
+def test_the_ai_gets_the_functions_that_the_code_calls(settings, github) -> None:
+    github(
+        {
+            "a.go": "func open() {\n  get(); get(); get(); merge(); merge(); check(); open()\n}\n"
+            "func check() {}\n",
+            "b.go": "func merge() {}\nfunc get() {}\nfunc unrelated() { open() }",
+            "c.go": "func get() {}\nfunc check() {}\n",
+        }
+    )
+    mind = RepoMind(settings, FakeModel())
+    mind.add(REPO)
+    sources = ask(mind, REPO, "open", about=mind.indexes.at(REPO, "a.go", 1)).sources
+    assert [(chunk.path, chunk.name) for chunk in sources[:3]] == [
+        ("a.go", "open"),
+        ("b.go", "merge"),
+        ("a.go", "check"),  # The one in the same file.
+    ]
+    assert len(sources) == len(set(sources))
+    assert "get" not in [chunk.name for chunk in sources]  # It is unclear which one is meant.
+
+
+def test_calls_on_other_objects_are_not_in_the_same_file(settings, github) -> None:
+    github(
+        {
+            "a.py": "class A:\n    def run(self):\n        os.environ.get(1).get()\n"
+            "        self.stop()\n"
+            "    def get(self): pass\n    def stop(self): pass\n",
+            "b.py": "def get(): pass\ndef stop(): pass",
+        }
+    )
+    mind = RepoMind(settings, FakeModel())
+    mind.add(REPO)
+    code = mind.indexes.at(REPO, "a.py", 3)
+    assert [chunk.name for chunk in mind._called_by(REPO, code)] == ["A.stop"]

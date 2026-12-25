@@ -152,6 +152,19 @@ def test_explains_errors(service: FakeService, status: int, message: str) -> Non
     assert "secret" not in str(error.value)
 
 
+@pytest.mark.parametrize(
+    ("reply", "message"),
+    [(b"CUDA error: shared object initialization failed", "graphics card"),
+     (b"model requires more system memory (5.5 GiB) than is available", "free memory"),
+     (b"\xff" * 5_000, "status 500")],
+)  # fmt: skip
+def test_explains_why_a_model_does_not_run(service: FakeService, reply, message) -> None:
+    service.status, service.reply = 500, reply
+    with pytest.raises(RepoMindError, match=message) as error:
+        ask(service)
+    assert "GiB" not in str(error.value)
+
+
 @pytest.mark.parametrize("kind", ["application/json", "text/event-stream"])
 @pytest.mark.parametrize(
     "reply",

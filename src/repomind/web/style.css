@@ -139,7 +139,7 @@ body[data-screen="result"] { height: 100dvh; }
 .about p { flex: 1 1 100%; overflow-wrap: anywhere; }
 .path { color: var(--soft); overflow-wrap: anywhere; }
 
-.lines { flex: 1; min-height: 0; overflow: auto; padding-bottom: 40px; font: 13.5px/22px var(--mono); tab-size: 4; }
+.lines { flex: 1; min-height: 0; overflow: auto; padding-bottom: 40px; font: 13.5px/22px var(--mono); font-variant-ligatures: none; tab-size: 4; }
 .lines .error { padding: 16px 20px; font: 15px var(--sans); }
 .block { width: max-content; min-width: 100%; content-visibility: auto; }
 .line { height: 22px; padding-right: 20px; white-space: pre; }
@@ -160,7 +160,7 @@ body[data-screen="result"] { height: 100dvh; }
 .answer { display: flex; flex-direction: column; gap: 8px; overflow-wrap: anywhere; }
 .answer .item { position: relative; padding-left: 18px; }
 .answer .item::before { content: "-"; position: absolute; left: 4px; color: var(--accent); }
-.answer code, .answer pre { font: 13px/1.5 var(--mono); }
+.answer code, .answer pre { font: 13px/1.5 var(--mono); font-variant-ligatures: none; }
 .answer code { color: var(--string); }
 .answer pre { margin: 0; padding: 10px 12px; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--background); }
 .mention { display: inline; min-height: 0; padding: 4px 0; font: 13px/1.5 var(--mono); color: var(--accent); text-align: left; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }

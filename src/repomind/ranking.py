@@ -6,12 +6,13 @@ tried, such as preferring files with several matches, and left out because they 
 
 import re
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterator
 from dataclasses import dataclass
 from enum import StrEnum
 
 from repomind.chunking import Chunk
 from repomind.index import STOP_WORDS, IndexStore
+from repomind.languages import KEYWORDS
 from repomind.source import RepoId
 
 CANDIDATES = 400
@@ -25,11 +26,25 @@ DEEPER = 0.85  # The end of an error trace is closest to the problem.
 MAX_TERMS = 3
 MAX_LINES = 8
 
-# Shared by nearly all code, so they explain nothing.
-_PLAIN_TERMS = STOP_WORDS | {"class", "def", "false", "import", "none", "return", "self", "true"}
+_PLAIN_TERMS = STOP_WORDS | KEYWORDS
 _URL = re.compile(r"https?://\S+")
 _IDENTIFIER = re.compile(r"[A-Za-z_]\w*")
-_FRAME = re.compile(r'File "([^"\n]+)", line \d+, in (\w+)')
+
+# The lines of error traces. Python writes the deepest call last, and all others write it first.
+_PYTHON_FRAME = re.compile(r'File "(?P<path>[^"\n]+)", line \d+, in (?P<name>\w+)')
+_OTHER_FRAMES = re.compile(
+    r"^[ \t]*(?:"
+    # JavaScript: at Cart.total (/shop/lib/cart.js:10:5)
+    r"at (?:async |new )?(?P<js_name>[\w$.<>]+)(?: \[as \w+\])? \((?P<js_path>[^()\n]+?):\d+:\d+\)"
+    # Java: at com.shop.Cart.total(Cart.java:10)
+    r"|at (?P<java_name>[\w$.<>/]+)\((?P<java_path>\w+\.java):\d+\)"
+    # Go: shop.(*Cart).Total(0x1, 0x2), and the path on the next line
+    r"|(?P<go_name>[\w./*()-]+)\([^()\n]*\)\n[ \t]+(?P<go_path>[^\s:]+\.go):\d+"
+    # C and C++: #1 0x7f in shop::Cart::total (this=0x1) at src/cart.cpp:10
+    r"|\#\d+ +(?:0x[0-9a-f]+ in )?(?P<c_name>[\w:~]+)[^\n]*? (?:at )?(?P<c_path>[\w./+-]+\.\w+):\d+"
+    r")",
+    re.MULTILINE,
+)
 # Things that only code looks like: `name`, name(), a.name, some_name and someName.
 _CODE = re.compile(r"`(\w+)|(\w+)\(|(\w+)(?=\.[A-Za-z_])|\.([A-Za-z_]\w*)|\b(\w*[^\W_]_[^\W_]\w*)")
 _CAMEL_CASE = re.compile(r"\b(?:[A-Za-z]*[a-z][A-Z]|[A-Z]{2,}[a-z])\w*")
@@ -64,10 +79,10 @@ def rank(
     frames = _frames(text)
     names = code_names(text)
     mentioned = store.defined(repo, names | {name for _, name in frames}, tests=tests)
-    shared_by = Counter(_last(name) for name in {(c.path, c.name) for c in mentioned})
+    shared_by = Counter(_last(name) for _, name in {(c.path, c.name) for c in mentioned})
     reasons: dict[Chunk, Reason] = {}
     for chunk in mentioned:
-        name = chunk.name.rpartition(".")[2]
+        name = _last(chunk.name)
         if name in names:
             scores[chunk] += NAMED / shared_by[name] ** 0.5  # "get" could be anything.
             reasons[chunk] = Reason.NAME
@@ -90,24 +105,43 @@ def code_names(text: str) -> set[str]:
 
 def _frames(text: str) -> list[tuple[str, str]]:
     """Find the files and functions in error traces, starting with the deepest."""
-    frames = [(path.replace("\\", "/"), name) for path, name in _FRAME.findall(text)]
-    return frames[::-1]
+    frames = [(match["path"], match["name"]) for match in _PYTHON_FRAME.finditer(text)][::-1]
+    for match in _OTHER_FRAMES.finditer(text):
+        path = next(filter(None, (match[f"{x}_path"] for x in ("js", "java", "go", "c"))))
+        name = next(filter(None, (match[f"{x}_name"] for x in ("js", "java", "go", "c"))))
+        if name.endswith("<init>"):  # Java calls every constructor like this.
+            name = path.removesuffix(".java")
+        frames.append((path, re.split(r"[.:$]", name)[-1]))
+    return [(path.replace("\\", "/"), name) for path, name in frames]
 
 
 def _is_in(chunk: Chunk, name: str, frame: tuple[str, str]) -> bool:
+    if name != frame[1]:
+        return False
     # Installed packages have no "src" folder: site-packages/requests/api.py
     path = chunk.path.removeprefix("src/").removeprefix("lib/")
-    return name == frame[1] and f"/{frame[0]}".endswith(f"/{path}")
+    # A trace can have a longer path than the repository, or only the name of the file.
+    return f"/{frame[0]}".endswith(f"/{path}") or f"/{chunk.path}".endswith(f"/{frame[0]}")
 
 
-def _last(definition: tuple[str, str]) -> str:
-    return definition[1].rpartition(".")[2]
+def _last(name: str) -> str:
+    """Return the name without the class around it."""
+    return name.rpartition(".")[2]
 
 
-def _without_repeats(chunks: Iterable[Chunk]) -> Iterator[Chunk]:
-    """Show only the best part of a function that was split because of its length."""
-    seen: set[tuple[str, str]] = set()
+def _without_repeats(chunks: list[Chunk]) -> Iterator[Chunk]:
+    """Show only the best part of a function that was split because of its length.
+
+    Some projects also include a copy of all their code in one large file. The original is in
+    a smaller one, so it starts at a lower line."""
+    originals: dict[tuple[str, str], Chunk] = {}
     for chunk in chunks:
+        same = originals.setdefault((_last(chunk.name), chunk.code), chunk)
+        if chunk.start < same.start:
+            originals[_last(chunk.name), chunk.code] = chunk
+    seen: set[tuple[str, str]] = set()
+    for copy in chunks:
+        chunk = originals[_last(copy.name), copy.code]
         if (chunk.path, chunk.name) not in seen:
             seen.add((chunk.path, chunk.name))
             yield chunk

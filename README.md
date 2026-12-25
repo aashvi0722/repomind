@@ -22,8 +22,8 @@ https://github.com/psf/requests/issues/3829
 - Click a name in an answer to see it in the code. RepoMind checks every name, and warns you if
   the AI mentions something that does not exist in the project.
 
-RepoMind shows you where to look. Understanding and fixing the code is up to you. It reads Python
-projects for now, and other languages are planned.
+RepoMind shows you where to look. Understanding and fixing the code is up to you. It reads
+**Python, JavaScript, TypeScript, Java, Go, C and C++**.
 
 ## Quick start
 
@@ -69,13 +69,14 @@ flowchart LR
     page -. a question .-> ai[AI, optional] -.-> check[Check every name<br/>against the code] -.-> page
 ```
 
-- **Splitting by meaning.** Python's own parser finds the functions and classes, so results
-  are complete pieces of code with exact line numbers.
+- **Splitting by meaning.** Real parsers find the functions and classes, so results are complete
+  pieces of code with exact line numbers: Python's own, and
+  [tree-sitter](https://tree-sitter.github.io), which many editors use, for other languages.
 - **Search that understands code.** `HTTPAdapter` and `max_retries` match "http adapter" and
   "retry". Tests are listed separately, because they would hide the code they check.
 - **Rules for issues.** The title and the description are searched separately and added up, so a
   long description cannot drown the title. Functions count more if the issue names them, or if
-  they are part of its error trace.
+  they are part of its error trace. Traces of all these languages are understood.
 - **Answers you can check.** Small AI models do not cite their sources reliably, so RepoMind
   looks up every function, variable and line number of an answer itself.
 - **A teacher, not a ghostwriter.** If the AI starts to write the fix, RepoMind ends the answer
@@ -98,8 +99,24 @@ So the right place is often in the list, but not always. Many misses are one fun
 the right one, which is why RepoMind shows whole files. The issues are part of
 [SWE-bench Lite](https://github.com/SWE-bench/SWE-bench) (MIT license).
 
+There is no such collection for the other languages, so `python benchmarks/issues.py --set fixes`
+uses 234 bugs from 16 projects, such as Vue, Mockito, Prometheus and Redis. They are described by
+the commit that fixed them, without the ones that name the function:
+
+| | Right function in the first 5 | Right file in the first 5 |
+|---|---|---|
+| C | 88% | 94% |
+| Go | 69% | 81% |
+| TypeScript | 56% | 79% |
+| Java | 54% | 71% |
+| C++ | 42% | 81% |
+| JavaScript | 35% | 69% |
+
+Commits are written by people who know the solution, and some languages have few examples (C has
+16, JavaScript 26), so take these numbers as a rough guide.
+
 `python benchmarks/run.py` does the same for 40 questions in plain English: 72% have the right
-code in the first 5. CI fails if either score drops.
+code in the first 5. CI fails if one of these scores drops.
 
 ## Settings
 
@@ -121,6 +138,19 @@ REPOMIND_AI_KEY=gw_...
 ```
 
 If the AI does not run on your computer, the code that fits a question is sent to it.
+
+### If the AI does not run on your graphics card
+
+Ollama can use only the processor instead. This is slower, but works on every computer:
+
+```sh
+ollama run qwen2.5-coder:3b
+>>> /set parameter num_gpu 0
+>>> /save coder-cpu
+>>> /bye
+```
+
+Then set `REPOMIND_AI_MODEL` to `coder-cpu`.
 
 ## Safety
 
@@ -145,7 +175,8 @@ better: set it with `REPOMIND_AI_MODEL`.
 ```
 src/repomind/issues.py     reads issues from GitHub
 src/repomind/source.py     downloads projects and reads files
-src/repomind/chunking.py   splits files into functions and classes
+src/repomind/languages.py  finds the functions and classes of every language
+src/repomind/chunking.py   splits files into pieces for the search
 src/repomind/index.py      saves and searches the index
 src/repomind/ranking.py    decides which code an issue is about
 src/repomind/ai.py         talks to the AI
@@ -165,6 +196,7 @@ pip install -e ".[dev]"
 ruff check . && ruff format --check . && mypy && pytest
 node --test tests/*.test.mjs
 python benchmarks/issues.py --every 3 --misses
+python benchmarks/issues.py --set fixes --every 12 --misses
 python benchmarks/run.py --misses
 ```
 
