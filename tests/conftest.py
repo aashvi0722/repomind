@@ -1,6 +1,6 @@
 import json
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 
 import pytest
@@ -8,6 +8,7 @@ import requests
 
 from repomind import issues, source
 from repomind.config import Settings
+from repomind.service import Answer, RepoMind
 
 SHOP = '''\
 """A tiny shop."""
@@ -120,3 +121,26 @@ def issue_data(**changes: object) -> dict[str, object]:
 @pytest.fixture
 def github_issue(replies: list[Reply | Exception]) -> Callable[..., None]:
     return lambda **changes: replies.append(Reply(issue_data(**changes)))
+
+
+class FakeModel:
+    """An AI that always says the same, and remembers what it was asked."""
+
+    def __init__(self, text: str = "An answer.", context: int = 4096) -> None:
+        self.context = context
+        self.text = text
+        self.asked: list[Sequence[dict[str, str]]] = []
+
+    def answer(self, messages: Sequence[dict[str, str]], max_tokens: int) -> Iterator[str]:
+        self.asked.append(messages)
+        yield from self.text.splitlines(keepends=True)
+
+    @property
+    def size(self) -> int:
+        return sum(len(message["content"]) for message in self.asked[-1])
+
+
+def ask(mind: RepoMind, *args: object, **options: object) -> Answer:
+    *parts, answer = mind.ask(*args, **options)
+    assert isinstance(answer, Answer) and "".join(parts) == answer.text
+    return answer

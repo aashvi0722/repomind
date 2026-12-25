@@ -41,7 +41,7 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install --editable .
-      - run: node --test tests/highlight.test.mjs
+      - run: node --test tests/*.test.mjs
       - name: The search must stay good
         run: |
           python benchmarks/run.py --minimum 0.7

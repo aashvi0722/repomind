@@ -17,7 +17,10 @@ https://github.com/psf/requests/issues/3829
 
 - See the whole file with the important lines marked, and jump to it on GitHub.
 - See which tests belong to it, and whether somebody already works on the issue.
-- Ask questions about the code, answered by a free AI on your own computer. This is optional.
+- Get the issue explained in simple words, and ask questions about the code. A free AI on your
+  own computer answers them. This is optional.
+- Click a name in an answer to see it in the code. RepoMind checks every name, and warns you if
+  the AI mentions something that does not exist in the project.
 
 RepoMind shows you where to look. Understanding and fixing the code is up to you. It reads Python
 projects for now, and other languages are planned.
@@ -44,7 +47,7 @@ for the next issue.
 For answers to your questions, install [Ollama](https://ollama.com) and download a model:
 
 ```sh
-ollama pull qwen2.5:3b
+ollama pull qwen2.5-coder:3b
 ```
 
 ### On the command line
@@ -63,7 +66,7 @@ flowchart LR
     link([Issue link]) --> issue[Read the issue<br/>from GitHub] --> rank[Rank the code]
     issue --> download[Download<br/>the project] --> split[Split into functions<br/>and classes] --> index[(Search index<br/>on your disk)]
     index --> rank --> page([Places, reasons<br/>and tests])
-    page -. a question .-> ai[AI, optional]
+    page -. a question .-> ai[AI, optional] -.-> check[Check every name<br/>against the code] -.-> page
 ```
 
 - **Splitting by meaning.** Python's own parser finds the functions and classes, so results
@@ -73,6 +76,10 @@ flowchart LR
 - **Rules for issues.** The title and the description are searched separately and added up, so a
   long description cannot drown the title. Functions count more if the issue names them, or if
   they are part of its error trace.
+- **Answers you can check.** Small AI models do not cite their sources reliably, so RepoMind
+  looks up every function, variable and line number of an answer itself.
+- **A teacher, not a ghostwriter.** If the AI starts to write the fix, RepoMind ends the answer
+  there. Finding it is how you learn, and small models often get it wrong.
 - **Always up to date.** After an hour, RepoMind asks GitHub whether the project has changed.
 - **Fast.** Django, with 2,900 files, is indexed in 12 seconds and searched in 0.2.
 
@@ -99,7 +106,7 @@ code in the first 5. CI fails if either score drops.
 | Environment variable | Default | Meaning |
 |---|---|---|
 | `REPOMIND_AI_URL` | `http://localhost:11434/v1` | Any OpenAI-compatible service |
-| `REPOMIND_AI_MODEL` | `qwen2.5:3b` | Name of the model |
+| `REPOMIND_AI_MODEL` | `qwen2.5-coder:3b` | Name of the model |
 | `REPOMIND_AI_KEY` | none | Key, if the service needs one |
 | `REPOMIND_AI_CONTEXT` | `4096` | Longest prompt plus answer, in tokens |
 | `REPOMIND_GITHUB_TOKEN` | none | Read more than 60 issues an hour. The token needs no permissions |
@@ -128,7 +135,10 @@ A repository can contain anything, so RepoMind treats it as untrusted:
 - The page can only be opened on your own computer, and other websites that are open in your
   browser cannot use it.
 
-AI answers can be wrong. Always check them against the code they are based on.
+AI answers can be wrong, even if every name in them exists. In our tests, small models explained
+issues well, but made mistakes when they followed code over several steps. Always check them in
+the code. If your computer has 16 GB of memory, a larger model such as `qwen2.5-coder:7b` may do
+better: set it with `REPOMIND_AI_MODEL`.
 
 ## Project layout
 
@@ -139,6 +149,8 @@ src/repomind/chunking.py   splits files into functions and classes
 src/repomind/index.py      saves and searches the index
 src/repomind/ranking.py    decides which code an issue is about
 src/repomind/ai.py         talks to the AI
+src/repomind/citations.py  checks answers against the code
+src/repomind/tutor.py      keeps answers from giving the fix away
 src/repomind/service.py    combines the parts above
 src/repomind/server.py     web server, only for this computer
 src/repomind/web/          web page, in plain HTML, CSS and JavaScript
@@ -151,7 +163,7 @@ benchmarks/                measures the results
 ```sh
 pip install -e ".[dev]"
 ruff check . && ruff format --check . && mypy && pytest
-node --test tests/highlight.test.mjs
+node --test tests/*.test.mjs
 python benchmarks/issues.py --every 3 --misses
 python benchmarks/run.py --misses
 ```

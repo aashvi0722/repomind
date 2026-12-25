@@ -1,27 +1,21 @@
 import json
 import mimetypes
+from collections.abc import Iterator
 
 import pytest
-from conftest import SHOP, Reply
+from conftest import SHOP, FakeModel, Reply
 from fastapi.testclient import TestClient
 
+from repomind.errors import RepoMindError
 from repomind.server import MAX_REQUEST_BYTES, create_app
 from repomind.service import RepoMind
 
 HOST = "http://localhost:8321"
 
 
-class FakeModel:
-    context = 4096
-
-    def ask(self, instructions, message, max_tokens) -> str:
-        self.message = message
-        return "Because <b>of</b> this."
-
-
 @pytest.fixture
 def model() -> FakeModel:
-    return FakeModel()
+    return FakeModel("Because <b>of</b>\n`percent` and `made_up`.")
 
 
 @pytest.fixture
@@ -29,10 +23,14 @@ def client(settings, model) -> TestClient:
     return TestClient(create_app(RepoMind(settings, model)), base_url=HOST)
 
 
-def open_issue(client, link="me/shop#7") -> list[dict]:
-    response = client.post("/api/issue", json={"link": link})
+def messages(client, url, **body) -> list[dict]:
+    response = client.post(url, json=body)
     assert response.status_code == 200
     return [json.loads(line) for line in response.text.splitlines()]
+
+
+def open_issue(client, link="me/shop#7") -> list[dict]:
+    return messages(client, "/api/issue", link=link)
 
 
 def test_page_and_its_files(client) -> None:
@@ -112,21 +110,48 @@ def test_answers_use_the_open_code_first(client, model, github, github_issue) ->
     github({"shop.py": SHOP})
     github_issue()
     open_issue(client)
-    question = {
-        "repo": "me/shop",
-        "question": "What does this do about the discount?",
-        "issue": "Wrong discount",
-        "about": {"path": "shop.py", "line": 12},
-    }
-    answer = client.post("/api/ask", json=question).json()
-    assert answer["text"] == "Because <b>of</b> this."
+    *parts, last = messages(
+        client,
+        "/api/ask",
+        repo="me/shop",
+        question="What does this do about the discount?",
+        title="Wrong discount",
+        body="The price is wrong.",
+        about={"path": "shop.py", "line": 12},
+        history=[{"question": "Hi", "answer": "Hello"}],
+    )
+    assert parts == [{"text": "Because <b>of</b>\n"}, {"text": "`percent` and `made_up`."}]
+    answer = last["answer"]
     names = [source["name"] for source in answer["sources"]]
     assert names[0] == "ShoppingCart" and "apply_discount" in names
-    assert len(names) == len(set(names))
-    assert model.message.startswith("### shop.py:12-")
-    assert model.message.endswith(
-        "Issue: Wrong discount\nQuestion: What does this do about the discount?"
-    )
+    assert answer["unknown"] == ["made_up"]
+    (mention,) = answer["mentions"]
+    assert (mention["text"], mention["path"], mention["lines"]) == ("percent", "shop.py", [8])
+    assert (mention["name"], mention["start"], mention["end"]) == ("apply_discount", 6, 9)
+    _, _, _, prompt = model.asked[0]
+    assert prompt["content"].startswith("### shop.py:12-")
+    assert (
+        "Issue: Wrong discount\nThe price is wrong.\n\n"
+        "Question: What does this do about the discount?\n"
+    ) in prompt["content"]
+
+
+def test_explains_issues(client, model) -> None:
+    parts = messages(client, "/api/explain", title="Wrong discount", body="Too low.")
+    assert "".join(part["text"] for part in parts) == model.text
+    assert "Too low." in model.asked[0][1]["content"]
+
+
+def test_a_problem_in_the_middle_of_an_answer(client, model, monkeypatch) -> None:
+    def fail(*_: object) -> Iterator[str]:
+        yield "Half an answer.\n"
+        raise RepoMindError("Cut off.")
+
+    monkeypatch.setattr(model, "answer", fail)
+    assert messages(client, "/api/explain", title="x", body="") == [
+        {"text": "Half an answer.\n"},
+        {"error": "Cut off."},
+    ]
 
 
 def test_says_where_the_ai_runs(settings) -> None:

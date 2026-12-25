@@ -9,7 +9,7 @@ from repomind.errors import RepoMindError
 from repomind.issues import IssueId
 from repomind.ranking import Place
 from repomind.server import PORT, serve
-from repomind.service import Guide, RepoMind
+from repomind.service import Answer, Guide, RepoMind
 from repomind.source import RepoId
 
 
@@ -80,12 +80,11 @@ def _run(options: argparse.Namespace, mind: RepoMind) -> None:
             for chunk in mind.find(repo, options.question, tests=options.tests):
                 print(f"{chunk.location}  {chunk.name}")
         case "ask":
-            answer = mind.ask(repo, options.question)
-            print(answer.text)
-            if answer.sources:
-                print("\nSources:")
-            for chunk in answer.sources:
-                print(f"  {chunk.location}  {chunk.name}")
+            for part in mind.ask(repo, options.question):
+                if isinstance(part, str):
+                    print(part, end="", flush=True)
+                else:
+                    _print_sources(part)
         case "remove":
             print(f"Removed {repo}." if mind.indexes.remove(repo) else f"{repo} was not indexed.")
 
@@ -102,3 +101,14 @@ def _print_places(heading: str, places: list[Place]) -> None:
         print(f"  {number}. {place.chunk.location}  {place.chunk.name}")
     if not places:
         print("  none found")
+
+
+def _print_sources(answer: Answer) -> None:
+    print("\n")
+    if answer.check.unknown:
+        print(f"Not found in this project: {', '.join(answer.check.unknown)}\n")
+    for mention in answer.check.mentions:
+        print(f"  {mention.text}: {mention.chunk.path}:{mention.line}")
+    if not answer.check.mentions:
+        for chunk in answer.sources:
+            print(f"  {chunk.location}  {chunk.name}")
