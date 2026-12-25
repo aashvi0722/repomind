@@ -1,10 +1,12 @@
+import json
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+import requests
 
-from repomind import source
+from repomind import issues, source
 from repomind.config import Settings
 
 SHOP = '''\
@@ -63,3 +65,58 @@ def github(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[[dict[st
 
     create.commit = commit  # type: ignore[attr-defined]
     return create
+
+
+class Reply:
+    """An answer from GitHub, as the requests library returns it."""
+
+    def __init__(self, data: object = None, status: int = 200, **headers: str) -> None:
+        self.status_code = status
+        self.headers = {name.replace("_", "-"): value for name, value in headers.items()}
+        self.is_redirect = "Location" in headers
+        self.content = data if isinstance(data, bytes) else json.dumps(data).encode()
+
+    def __enter__(self) -> "Reply":
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        pass
+
+    def iter_content(self, size: int) -> list[bytes]:
+        return [self.content[i : i + size] for i in range(0, len(self.content), size)]
+
+
+@pytest.fixture
+def replies(monkeypatch: pytest.MonkeyPatch) -> list[Reply | Exception]:
+    """Answers that GitHub will give, one after the other."""
+    waiting: list[Reply | Exception] = []
+
+    def get(url: str, **options: object) -> Reply:
+        sent.append((url, options))
+        reply = waiting.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    sent: list[tuple[str, dict[str, object]]] = []
+    get.sent = sent  # type: ignore[attr-defined]
+    monkeypatch.setattr(requests, "get", get)
+    return waiting
+
+
+def issue_data(**changes: object) -> dict[str, object]:
+    return {
+        "repository_url": f"{issues.API}/repos/me/shop",
+        "number": 7,
+        "title": "Wrong discount",
+        "body": "The price is wrong.",
+        "state": "open",
+        "assignees": [],
+        "comments": 2,
+        "labels": [{"name": "bug"}],
+    } | changes
+
+
+@pytest.fixture
+def github_issue(replies: list[Reply | Exception]) -> Callable[..., None]:
+    return lambda **changes: replies.append(Reply(issue_data(**changes)))

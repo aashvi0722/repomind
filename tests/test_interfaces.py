@@ -1,23 +1,18 @@
+import socket
+
 import pytest
 from conftest import SHOP
-from streamlit.testing.v1 import AppTest
 
-from repomind.app import without_images
 from repomind.cli import main
+from repomind.errors import RepoMindError
+from repomind.server import serve
 from repomind.service import RepoMind
-from repomind.source import RepoId
 
 
 @pytest.fixture(autouse=True)
 def data(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("REPOMIND_DATA", str(tmp_path / "data"))
     monkeypatch.setenv("REPOMIND_AI_URL", "http://127.0.0.1:1/v1")
-
-
-def run_app() -> AppTest:
-    app = AppTest.from_file("../src/repomind/app.py", default_timeout=30).run()
-    assert not app.exception
-    return app
 
 
 def test_command_line(github, capsys) -> None:
@@ -46,44 +41,36 @@ def test_command_line_errors_are_short(capsys) -> None:
     assert capsys.readouterr().err == "me/shop has not been indexed yet.\n"
 
 
-def test_page_without_repositories() -> None:
-    assert "Add a GitHub repository" in run_app().info[0].value
-
-
-def test_page_shows_errors_and_answers(github, monkeypatch) -> None:
+def test_command_line_shows_an_issue(github, github_issue, capsys) -> None:
     github({"shop.py": SHOP})
-    app = run_app()
-    app.text_input[0].input("nonsense")
-    app.button[0].click().run()
-    assert "Enter a GitHub repository" in app.error[0].value
-
-    app.text_input[0].input("me/shop")
-    app.button[0].click().run()
-    assert not app.exception and app.subheader[0].value == "me/shop"
-    app.chat_input[0].set_value("discount?").run()
-    assert "Could not reach the AI" in app.error[0].value
-
-    monkeypatch.setattr("repomind.ai.ChatModel.ask", lambda *_: "See ![x](http://evil/?code)")
-    app.chat_input[0].set_value("discount?").run()
-    assert not app.exception
-    shown = [m.value for m in app.markdown]
-    assert any("See" in text for text in shown) and not any("![" in text for text in shown)
-    assert "shop.py:6-9  apply_discount" in [t.value for t in app.text]
+    github_issue(title="Wrong discount")
+    assert main(["issue", "https://github.com/me/shop/issues/7"]) == 0
+    out, err = capsys.readouterr()
+    assert "Wrong discount\nhttps://github.com/me/shop/issues/7" in out
+    assert "1. shop.py:6-9  apply_discount" in out
+    assert "Tests to look at:\n  none found" in out
+    assert "Reading issue #7..." in err
 
 
-def test_history_is_kept_per_repository(github, settings, monkeypatch) -> None:
-    monkeypatch.setattr("repomind.ai.ChatModel.ask", lambda *_: "Because.")
-    github({"shop.py": SHOP})
-    for name in ("one", "two"):
-        RepoMind(settings).add(RepoId("me", name))
-    app = run_app()
-    app.chat_input[0].set_value("discount?").run()
-    app.radio[0].set_value("me/two").run()
-    assert not app.chat_message
-    app.radio[0].set_value("me/one").run()
-    assert len(app.chat_message) == 2
+def test_opens_the_page_without_a_command(monkeypatch) -> None:
+    calls = []
+    monkeypatch.setattr(
+        "repomind.cli.serve", lambda _, port, browser: calls.append((port, browser))
+    )
+    assert main([]) == 0
+    assert main(["open", "--port", "9000", "--no-browser"]) == 0
+    assert calls == [(8321, True), (9000, False)]
 
 
-def test_images_and_html_are_disabled() -> None:
-    assert "![" not in without_images("![a](http://x) <img src=http://x>")
-    assert "<" not in without_images("<img src=http://x>")
+@pytest.mark.parametrize("port", ["0", "70000", "http"])
+def test_refuses_impossible_ports(port) -> None:
+    with pytest.raises(SystemExit):
+        main(["open", "--port", port])
+
+
+def test_a_used_port_is_explained(settings) -> None:
+    with socket.socket() as other:
+        other.bind(("127.0.0.1", 0))
+        other.listen()
+        with pytest.raises(RepoMindError, match="is in use"):
+            serve(RepoMind(settings), other.getsockname()[1], browser=False)

@@ -1,8 +1,12 @@
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
+
 import pytest
 from conftest import SHOP
 
 from repomind.config import Settings
 from repomind.errors import RepoMindError
+from repomind.issues import IssueId
 from repomind.service import ANSWER_TOKENS, CHARS_PER_TOKEN, NOTHING_FOUND, RepoMind
 from repomind.source import RepoId
 
@@ -91,3 +95,76 @@ def test_refuses_bad_settings(env: dict[str, str]) -> None:
 
 def test_settings_do_not_show_the_key() -> None:
     assert "gw_secret" not in repr(Settings.from_env({"REPOMIND_AI_KEY": "gw_secret"}))
+
+
+class FixedNow(datetime):
+    """A clock that is one minute ahead, so that the index is older than the question."""
+
+    @classmethod
+    def now(cls, tz=None) -> datetime:
+        return datetime.now(tz) + timedelta(minutes=1)
+
+
+def steps(mind: RepoMind) -> list[str]:
+    return [step for step in mind.open_issue(IssueId(REPO, 7)) if isinstance(step, str)]
+
+
+def test_a_recent_index_is_used_again(settings, github, github_issue, monkeypatch) -> None:
+    github({"shop.py": SHOP})
+    mind = RepoMind(settings)
+    github_issue()
+    assert any("Downloading" in step for step in steps(mind))
+    monkeypatch.setattr("repomind.service.latest_commit", None)  # Would fail if it was used.
+    github_issue()
+    assert len(steps(mind)) == 2
+
+
+def test_an_older_index_is_updated_only_after_changes(
+    settings, github, github_issue, monkeypatch
+) -> None:
+    monkeypatch.setattr("repomind.service.UPDATE_AFTER", timedelta(seconds=-1))
+    first = github({"shop.py": SHOP})
+    mind = RepoMind(settings)
+    mind.add(REPO)
+    github_issue()
+    assert not any("Downloading" in step for step in steps(mind))
+
+    second = github({"shop.py": SHOP + "\n\ndef new():\n    pass\n"})
+    old = datetime.now(UTC) - timedelta(hours=2)
+    monkeypatch.setattr("repomind.service.datetime", FixedNow)
+    github_issue()
+    assert any("Downloading" in step for step in steps(mind))
+    assert mind.indexes.get(REPO).commit == second != first
+    assert mind.indexes.get(REPO).created > old
+
+
+def test_an_older_index_is_used_while_offline(settings, github, github_issue, monkeypatch) -> None:
+    monkeypatch.setattr("repomind.service.UPDATE_AFTER", timedelta(seconds=-1))
+    github({"shop.py": SHOP})
+    mind = RepoMind(settings)
+    mind.add(REPO)
+    monkeypatch.setattr("repomind.source.RepoId.url", property(lambda _: "file:///missing"))
+    github_issue()
+    *_, guide = mind.open_issue(IssueId(REPO, 7))
+    assert guide.places
+
+
+def test_people_who_ask_together_share_one_download(settings, github, monkeypatch) -> None:
+    github({"shop.py": SHOP})
+    mind = RepoMind(settings)
+    add, downloads = mind.add, []
+    monkeypatch.setattr(mind, "add", lambda repo: downloads.append(repo) or add(repo))
+    with ThreadPoolExecutor(5) as pool:
+        infos = list(pool.map(mind._add_once, [REPO] * 5))
+    assert len(downloads) == 1
+    assert len({info.commit for info in infos}) == 1
+
+
+def test_the_open_code_is_used_once_and_first(settings, github) -> None:
+    github({"shop.py": SHOP})
+    mind = RepoMind(settings, FakeModel())
+    mind.add(REPO)
+    code = mind.indexes.at(REPO, "shop.py", 8)
+    assert code.name == "apply_discount"
+    sources = mind.ask(REPO, "cart item discount", about=code).sources
+    assert sources[0] == code and sources.count(code) == 1 and len(sources) > 1

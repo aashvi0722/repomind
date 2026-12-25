@@ -92,6 +92,16 @@ def download(repo: RepoId, ref: str = "HEAD") -> Iterator[Checkout]:
         yield Checkout(root, _git(root, "rev-parse", "HEAD").strip())
 
 
+def latest_commit(repo: RepoId) -> str:
+    """Ask GitHub for the newest commit, without downloading anything."""
+    with tempfile.TemporaryDirectory(prefix="repomind-") as folder:
+        reply = _git(
+            Path(folder), "ls-remote", "--quiet", repo.url, "HEAD",
+            failure=f"Could not check {repo} for updates.",
+        )  # fmt: skip
+    return reply.partition("\t")[0].strip()
+
+
 _SAFE_GIT = (
     "git",
     "-c", "protocol.allow=never",  # Only https, so no local files or commands.

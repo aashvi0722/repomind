@@ -1,4 +1,4 @@
-"""The command line: repomind add, ask, find, list and remove."""
+"""The command line. Without a command, it opens the web page."""
 
 import argparse
 import sys
@@ -6,7 +6,10 @@ from collections.abc import Sequence
 
 from repomind.config import Settings
 from repomind.errors import RepoMindError
-from repomind.service import RepoMind
+from repomind.issues import IssueId
+from repomind.ranking import Place
+from repomind.server import PORT, serve
+from repomind.service import Guide, RepoMind
 from repomind.source import RepoId
 
 
@@ -24,7 +27,13 @@ def main(args: Sequence[str] | None = None) -> int:
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="repomind", description="Find your way around any repo.")
-    commands = parser.add_subparsers(dest="command", required=True)
+    commands = parser.add_subparsers(dest="command")
+    parser.set_defaults(command="open", port=PORT, no_browser=False)
+    page = commands.add_parser("open", help="open the web page (default)")
+    page.add_argument("--port", type=_port, default=PORT)
+    page.add_argument("--no-browser", action="store_true", help="only print the address")
+    issue = commands.add_parser("issue", help="show the code that a GitHub issue is about")
+    issue.add_argument("link", help="such as psf/requests#3829, or a GitHub link")
     for name, text in {
         "add": "download and index a repository, or update it",
         "find": "show the code that fits a question, without AI",
@@ -41,7 +50,23 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _port(text: str) -> int:
+    if not text.isdigit() or not 1 <= int(text) <= 65535:
+        raise argparse.ArgumentTypeError("must be a number from 1 to 65535")
+    return int(text)
+
+
 def _run(options: argparse.Namespace, mind: RepoMind) -> None:
+    if options.command == "open":
+        serve(mind, options.port, browser=not options.no_browser)
+        return
+    if options.command == "issue":
+        for step in mind.open_issue(IssueId.parse(options.link)):
+            if isinstance(step, Guide):
+                _print_guide(step)
+            else:
+                print(f"{step}...", file=sys.stderr)
+        return
     if options.command == "list":
         for info in mind.indexes.all():
             print(f"{info.repo}  {info.commit[:7]}  {info.files} files  {info.created:%Y-%m-%d}")
@@ -63,3 +88,17 @@ def _run(options: argparse.Namespace, mind: RepoMind) -> None:
                 print(f"  {chunk.location}  {chunk.name}")
         case "remove":
             print(f"Removed {repo}." if mind.indexes.remove(repo) else f"{repo} was not indexed.")
+
+
+def _print_guide(guide: Guide) -> None:
+    print(f"\n{guide.issue.title}\n{guide.issue.id.url}\n")
+    _print_places("Likely places, best first:", guide.places)
+    _print_places("Tests to look at:", guide.tests)
+
+
+def _print_places(heading: str, places: list[Place]) -> None:
+    print(heading)
+    for number, place in enumerate(places, start=1):
+        print(f"  {number}. {place.chunk.location}  {place.chunk.name}")
+    if not places:
+        print("  none found")
