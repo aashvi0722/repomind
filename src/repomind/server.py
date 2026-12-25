@@ -25,12 +25,12 @@ from repomind.chunking import Chunk
 from repomind.errors import RepoMindError
 from repomind.issues import IssueId
 from repomind.ranking import Place
-from repomind.service import MAX_QUESTION_CHARS, Guide, RepoMind
+from repomind.service import MAX_QUESTION_CHARS, Answer, Exchange, Guide, RepoMind
 from repomind.source import RepoId
 
 HOST = "127.0.0.1"
 PORT = 8321
-MAX_REQUEST_BYTES = 50_000
+MAX_REQUEST_BYTES = 100_000
 LOCAL_NAMES = {"localhost", "127.0.0.1"}
 
 SECURITY_HEADERS = {
@@ -57,6 +57,7 @@ FILE_TYPES = {
 log = logging.getLogger(__name__)
 
 Text = Annotated[str, Field(max_length=500)]
+LongText = Annotated[str, Field(max_length=8_000)]
 
 
 class IssueRequest(BaseModel):
@@ -68,11 +69,23 @@ class Position(BaseModel):
     line: int = Field(ge=1, le=10_000_000)
 
 
+class PastExchange(BaseModel):
+    question: LongText
+    answer: LongText
+
+
 class Question(BaseModel):
     repo: Text
     question: Annotated[str, Field(max_length=MAX_QUESTION_CHARS)]
-    issue: Text = ""
+    title: Text = ""
+    body: LongText = ""
     about: Position | None = None
+    history: Annotated[list[PastExchange], Field(max_length=5)] = []
+
+
+class ExplainRequest(BaseModel):
+    title: Text
+    body: LongText
 
 
 def create_app(mind: RepoMind) -> FastAPI:
@@ -94,7 +107,7 @@ def create_app(mind: RepoMind) -> FastAPI:
         return response
 
     @app.exception_handler(RepoMindError)
-    async def explain(_: Request, error: Exception) -> Response:
+    async def show_error(_: Request, error: Exception) -> Response:
         return JSONResponse({"error": str(error)}, status_code=422)
 
     @app.get("/")
@@ -110,9 +123,8 @@ def create_app(mind: RepoMind) -> FastAPI:
 
     @app.post("/api/issue")
     def issue(request: IssueRequest) -> Response:
-        """Answer with one JSON object per line: first the steps, then the guide."""
-        id = IssueId.parse(request.link)
-        return StreamingResponse(_steps(mind, id), media_type="application/x-ndjson")
+        steps = mind.open_issue(IssueId.parse(request.link))
+        return _stream(_guide(s) if isinstance(s, Guide) else {"step": s} for s in steps)
 
     @app.get("/api/file")
     def file(repo: str, path: str) -> dict[str, str]:
@@ -122,12 +134,23 @@ def create_app(mind: RepoMind) -> FastAPI:
         return {"text": text}
 
     @app.post("/api/ask")
-    def ask(request: Question) -> dict[str, Any]:
+    def ask(request: Question) -> Response:
         repo = RepoId.parse(request.repo)
         place = request.about
-        code = mind.indexes.at(repo, place.path, place.line) if place else None
-        answer = mind.ask(repo, request.question, issue=request.issue, about=code)
-        return {"text": answer.text, "sources": [_chunk(chunk) for chunk in answer.sources]}
+        parts = mind.ask(
+            repo,
+            request.question,
+            title=request.title,
+            body=request.body,
+            about=mind.indexes.at(repo, place.path, place.line) if place else None,
+            history=[Exchange(past.question, past.answer) for past in request.history],
+        )
+        return _stream(_answer(p) if isinstance(p, Answer) else {"text": p} for p in parts)
+
+    @app.post("/api/explain")
+    def explain(request: ExplainRequest) -> Response:
+        parts = mind.explain(request.title, request.body)
+        return _stream({"text": part} for part in parts)
 
     app.mount("/web", StaticFiles(directory=str(web)))
     return app
@@ -150,18 +173,21 @@ def _problem(request: Request) -> str:
     return ""
 
 
-def _steps(mind: RepoMind, id: IssueId) -> Iterator[str]:
-    message: dict[str, Any]
-    try:
-        for step in mind.open_issue(id):
-            message = _guide(step) if isinstance(step, Guide) else {"step": step}
-            yield json.dumps(message) + "\n"
-    except RepoMindError as error:
-        yield json.dumps({"error": str(error)}) + "\n"
-    except Exception:
-        log.exception("Could not open %s", id)
-        message = {"error": "Something went wrong in RepoMind. The terminal shows the details."}
-        yield json.dumps(message) + "\n"
+def _stream(messages: Iterator[dict[str, Any]]) -> Response:
+    """Send one JSON object per line, as soon as it is there. The last one can be an error."""
+
+    def lines() -> Iterator[str]:
+        try:
+            for message in messages:
+                yield json.dumps(message) + "\n"
+        except RepoMindError as error:
+            yield json.dumps({"error": str(error)}) + "\n"
+        except Exception:
+            log.exception("A request failed")
+            text = "Something went wrong in RepoMind. The terminal shows the details."
+            yield json.dumps({"error": text}) + "\n"
+
+    return StreamingResponse(lines(), media_type="application/x-ndjson")
 
 
 def _guide(guide: Guide) -> dict[str, Any]:
@@ -191,6 +217,17 @@ def _place(place: Place) -> dict[str, Any]:
         "reason": place.reason,
         "terms": place.terms,
         "lines": place.lines,
+    }
+
+
+def _answer(answer: Answer) -> dict[str, Any]:
+    mentions = answer.check.mentions
+    return {
+        "answer": {
+            "sources": [_chunk(chunk) for chunk in answer.sources],
+            "mentions": [_chunk(m.chunk) | {"text": m.text, "lines": [m.line]} for m in mentions],
+            "unknown": answer.check.unknown,
+        }
     }
 
 

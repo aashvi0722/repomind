@@ -1,3 +1,4 @@
+import { render } from "./answer.js";
 import * as api from "./api.js";
 import { highlight } from "./highlight.js";
 
@@ -231,7 +232,7 @@ async function showPlace(place, { scroll = false } = {}) {
   $("code-link").hidden = false;
   const path = place.path.split("/").map(encodeURIComponent).join("/");
   $("code-link").href = `${guide.code.url}/blob/${guide.code.commit}/${path}#L${place.start}-L${place.end}`;
-  $("why").replaceChildren(...explain(place));
+  $("why").replaceChildren(...explainPlace(place));
   $("status-file").textContent = `Python, lines ${place.start} to ${place.end}`;
   for (const button of document.querySelectorAll(".places button")) {
     button.setAttribute("aria-pressed", button.place === place);
@@ -253,7 +254,7 @@ async function showPlace(place, { scroll = false } = {}) {
   if (scroll && matchMedia("(max-width: 900px)").matches) $("tabs").scrollIntoView();
 }
 
-function explain({ reason, terms = [], name }) {
+function explainPlace({ reason, terms = [], name, text }) {
   const list = terms.flatMap((term, i) => {
     const separator = i === 0 ? "" : i === terms.length - 1 ? " and " : ", ";
     return [separator, make("strong", { textContent: term })];
@@ -262,7 +263,8 @@ function explain({ reason, terms = [], name }) {
   if (reason === "trace") return ["The error in the issue passes through this code. ", ...words];
   if (reason === "name") return ["The issue mentions ", make("strong", { textContent: name.split(".").pop() }), ". ", ...words];
   if (reason === "words") return words;
-  return ["The answer is based on this code."];
+  if (text) return ["The answer mentions ", make("strong", { textContent: text }), " here."];
+  return ["The AI was given this code."];
 }
 
 function clearCode() {
@@ -335,73 +337,141 @@ function showCode(text, place) {
 
 // ---- Questions ----
 
-let asking = new AbortController();
+const EXPLAIN_ISSUE = /^(please )?explain (this|the) issue\b/i;
+const MAX_BODY = 6000; // More of an issue does not fit into the prompt.
+let asking = null; // Stops the answer that is being written.
+let exchanges = []; // Questions and answers that a follow-up can refer to.
 
 function resetChat() {
-  asking.abort();
+  asking?.abort();
+  exchanges = [];
   $("chat").replaceChildren();
   $("ask").reset();
-  setAsking(false);
 }
 
 function showIdeas() {
-  const { place } = current;
+  const { place, guide } = current;
   const isIdle = !$("chat").childElementCount;
-  $("ideas").hidden = !place || !isIdle;
-  if (!place) return;
-  const name = place.name === place.path ? fileName(place.path) : place.name.split(".").pop();
-  const ideas = [`What does ${name} do?`, `How could ${name} cause this issue?`];
+  $("ideas").hidden = !isIdle;
+  if (!isIdle) return;
+  const ideas = [["Explain this issue in simple words", explain]];
+  if (place) {
+    const name = place.name === place.path ? fileName(place.path) : place.name.split(".").pop();
+    ideas.push([`What does ${name} do?`, ask]);
+    if (guide.places.includes(place)) ideas.push([`How could ${name} cause this issue?`, ask]);
+  }
   $("ideas").replaceChildren(
-    ...ideas.map((idea) => make("button", { type: "button", textContent: idea, onclick: () => ask(idea) })),
+    ...ideas.map(([text, run]) => make("button", { type: "button", textContent: text, onclick: () => run(text) })),
   );
 }
 
-function setAsking(isAsking) {
-  $("ask").lastElementChild.disabled = isAsking;
+function ask(question) {
+  const { guide, place } = current;
+  const { title, body, repo } = guide.issue;
+  const request = {
+    repo,
+    question,
+    title: title.slice(0, 300),
+    body: body.slice(0, MAX_BODY),
+    about: place && { path: place.path, line: place.start },
+    history: exchanges.slice(-2),
+  };
+  return converse(question, (onText, signal) => api.ask(request, onText, signal));
 }
 
-async function ask(question) {
-  const { guide, place } = current;
-  asking.abort();
-  asking = new AbortController();
-  const { signal } = asking;
-  setAsking(true);
-  const reply = make("div", { className: "answer waiting", textContent: "Reading the code. On a small computer this can take a minute or two." });
-  $("chat").append(make("div", { className: "question", textContent: question }), reply);
+function explain(question) {
+  const { title, body } = current.guide.issue;
+  const request = { title: title.slice(0, 300), body: body.slice(0, MAX_BODY) };
+  return converse(question, (onText, signal) => api.explain(request, onText, signal));
+}
+
+/** Shows a question, and the answer while it is being written. */
+async function converse(question, answer) {
+  asking?.abort();
+  const mine = (asking = new AbortController());
+  const { signal } = mine;
+  const waiting = make("p", { className: "waiting", textContent: "Reading... On a small computer, the first words can take a minute." });
+  const reply = make("div", { className: "answer" }, waiting);
+  const chat = $("chat");
+  chat.append(make("div", { className: "question", textContent: question }), reply);
+  chat.setAttribute("aria-busy", true); // Screen readers wait for the whole answer.
   $("ideas").hidden = true;
-  $("chat").scrollTop = $("chat").scrollHeight;
+  setAsking(true);
+  chat.scrollTop = chat.scrollHeight;
+
+  let text = "";
+  let isDrawing = false;
+  const draw = (sources) => {
+    // Follow the text, unless someone has scrolled up to read.
+    const follows = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 60;
+    const mentions = new Map(sources?.mentions.map((mention) => [mention.text, mention]));
+    reply.replaceChildren(...render(text, mentions, (mention) => showPlace(mention, { scroll: true })));
+    if (sources) reply.append(...sourcesOf(sources));
+    if (follows) chat.scrollTop = chat.scrollHeight;
+  };
+  const onText = (part) => {
+    text += part;
+    if (isDrawing) return;
+    isDrawing = true;
+    requestAnimationFrame(() => {
+      isDrawing = false;
+      if (asking === mine && !signal.aborted) draw();
+    });
+  };
+
   try {
-    const answer = await api.ask(
-      {
-        repo: guide.issue.repo,
-        question,
-        issue: guide.issue.title.slice(0, 300),
-        about: place && { path: place.path, line: place.start },
-      },
-      signal,
-    );
+    const sources = await answer(onText, signal);
     if (signal.aborted) return;
-    const sources = answer.sources.map((source) =>
+    asking = null;
+    draw(sources);
+    exchanges.push({ question: question.slice(0, 2000), answer: text.slice(0, 2000) });
+  } catch (error) {
+    if (asking === mine) asking = null;
+    if (text) draw();
+    else reply.replaceChildren();
+    if (signal.aborted) reply.append(make("p", { className: "hint", textContent: "Stopped." }));
+    else reply.append(make("p", { className: "error", textContent: error.message }));
+  }
+  if (!asking) {
+    setAsking(false);
+    chat.setAttribute("aria-busy", false);
+  }
+}
+
+function sourcesOf({ mentions, sources, unknown }) {
+  const parts = [];
+  if (unknown.length) {
+    const names = `Careful: ${unknown.join(", ")} ${unknown.length === 1 ? "is" : "are"} nowhere in this project.`;
+    parts.push(make("p", { className: "warning", textContent: `${names} The AI may have made this up.` }));
+  }
+  if (mentions.length) {
+    parts.push(make("p", { className: "hint", textContent: "Click a name to see it in the code. Small AI models often get details wrong, so check them there." }));
+  } else if (sources.length) {
+    const buttons = sources.slice(0, 3).map((source) =>
       make("button", { type: "button", title: source.name, textContent: `${fileName(source.path)}:${source.start}`, onclick: () => showPlace(source, { scroll: true }) }),
     );
-    reply.className = "answer";
-    reply.replaceChildren(make("p", { textContent: answer.text }));
-    if (sources.length) reply.append(make("p", { className: "hint", textContent: "Based on this code. AI can be wrong, so check it:" }), make("div", { className: "sources" }, ...sources));
-  } catch (error) {
-    if (signal.aborted) return;
-    reply.className = "answer error";
-    reply.textContent = error.message;
+    parts.push(
+      make("p", { className: "hint", textContent: "The AI was given this code. Small AI models often get details wrong, so check them there:" }),
+      make("div", { className: "sources" }, ...buttons),
+    );
   }
-  setAsking(false);
-  reply.scrollIntoView({ block: "nearest" });
+  return parts;
+}
+
+function setAsking(isAsking) {
+  const button = $("ask").lastElementChild;
+  button.textContent = isAsking ? "Stop" : "Ask";
+  button.classList.toggle("stop", isAsking);
 }
 
 $("ask").addEventListener("submit", (event) => {
   event.preventDefault();
+  if (asking) return asking.abort();
   const question = event.target.elements.question.value.trim();
-  if (!question || !current.guide || event.target.lastElementChild.disabled) return;
+  if (!question || !current.guide) return;
   event.target.reset();
-  ask(question);
+  if (EXPLAIN_ISSUE.test(question)) explain(question);
+  else ask(question);
 });
 
 // ---- Keys: "/" for a new issue, and 1 to 5 for the places ----

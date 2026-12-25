@@ -2,26 +2,22 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from conftest import SHOP
+from conftest import SHOP, FakeModel, ask
 
 from repomind.config import Settings
 from repomind.errors import RepoMindError
 from repomind.issues import IssueId
-from repomind.service import ANSWER_TOKENS, CHARS_PER_TOKEN, NOTHING_FOUND, RepoMind
+from repomind.service import (
+    ANSWER_TOKENS,
+    CHARS_PER_TOKEN,
+    FOLLOW_UP,
+    NOTHING_FOUND,
+    Exchange,
+    RepoMind,
+)
 from repomind.source import RepoId
 
 REPO = RepoId("me", "shop")
-
-
-class FakeModel:
-    context = 4096
-
-    def __init__(self) -> None:
-        self.prompts: list[str] = []
-
-    def ask(self, instructions: str, message: str, max_tokens: int) -> str:
-        self.prompts.append(instructions + message)
-        return "An answer."
 
 
 def test_from_repository_to_answer(settings: Settings, github) -> None:
@@ -30,11 +26,12 @@ def test_from_repository_to_answer(settings: Settings, github) -> None:
     mind = RepoMind(settings, model)
     info = mind.add(REPO)
     assert (info.commit, info.files, info.chunks) == (commit, 1, 4)
-    answer = mind.ask(REPO, " How is a discount applied? ")
+    answer = ask(mind, REPO, " How is a discount applied? ")
     assert answer.text == "An answer."
     assert answer.sources[0].location == "shop.py:6-9"
-    assert "### shop.py:6-9 (function apply_discount)" in model.prompts[0]
-    assert model.prompts[0].endswith("Question: How is a discount applied?")
+    prompt = model.asked[0][-1]["content"]
+    assert prompt.startswith("### shop.py:6-9 (function apply_discount)")
+    assert "\n\nQuestion: How is a discount applied?\n\nAnswer in" in prompt
 
 
 def test_adding_again_updates(settings: Settings, github) -> None:
@@ -61,9 +58,9 @@ def test_prompt_always_fits(settings: Settings, github) -> None:
     model = FakeModel()
     mind = RepoMind(settings, model)
     mind.add(REPO)
-    answer = mind.ask(REPO, "discount " * 200)
+    answer = ask(mind, REPO, "discount " * 200)
     assert answer.sources
-    assert len(model.prompts[0]) <= (model.context - ANSWER_TOKENS) * CHARS_PER_TOKEN
+    assert model.size <= (model.context - ANSWER_TOKENS) * CHARS_PER_TOKEN
 
 
 def test_does_not_ask_the_ai_without_code(settings: Settings, github) -> None:
@@ -71,8 +68,8 @@ def test_does_not_ask_the_ai_without_code(settings: Settings, github) -> None:
     model = FakeModel()
     mind = RepoMind(settings, model)
     mind.add(REPO)
-    assert mind.ask(REPO, "quantum physics").text == NOTHING_FOUND
-    assert model.prompts == []
+    assert ask(mind, REPO, "quantum physics").text == NOTHING_FOUND
+    assert model.asked == []
 
 
 @pytest.mark.parametrize(
@@ -80,7 +77,7 @@ def test_does_not_ask_the_ai_without_code(settings: Settings, github) -> None:
 )
 def test_refuses_bad_questions(settings: Settings, question: str, message: str) -> None:
     with pytest.raises(RepoMindError, match=message):
-        RepoMind(settings, FakeModel()).ask(REPO, question)
+        ask(RepoMind(settings, FakeModel()), REPO, question)
 
 
 @pytest.mark.parametrize(
@@ -166,5 +163,66 @@ def test_the_open_code_is_used_once_and_first(settings, github) -> None:
     mind.add(REPO)
     code = mind.indexes.at(REPO, "shop.py", 8)
     assert code.name == "apply_discount"
-    sources = mind.ask(REPO, "cart item discount", about=code).sources
+    sources = ask(mind, REPO, "cart item discount", about=code).sources
     assert sources[0] == code and sources.count(code) == 1 and len(sources) > 1
+
+
+@pytest.mark.parametrize("context", [2048, 4096, 32768])
+def test_everything_fits_with_a_long_issue_and_conversation(settings, github, context) -> None:
+    github({"a.py": "def discount():\n" + "    price = price - discount\n" * 98})
+    model = FakeModel(context=context)
+    mind = RepoMind(settings, model)
+    mind.add(REPO)
+    answer = ask(
+        mind,
+        REPO,
+        "Why? " * 100,
+        title="t" * 5_000,
+        body="b" * 50_000,
+        about=mind.indexes.at(REPO, "a.py", 1),
+        history=[Exchange("q" * 9_000, "a" * 9_000)] * 5,
+    )
+    assert model.size <= (context - ANSWER_TOKENS) * CHARS_PER_TOKEN
+    assert answer.sources[0].start == 1
+    assert answer.sources[0].code.count("\n") == answer.sources[0].end - 1
+
+
+def test_a_follow_up_remembers_the_conversation(settings, github) -> None:
+    github({"shop.py": SHOP})
+    model = FakeModel()
+    mind = RepoMind(settings, model)
+    mind.add(REPO)
+    past = [Exchange(f"What is discount {i}?", f"Number {i}.") for i in range(4)]
+    answer = ask(mind, REPO, "Why?", history=past)
+    assert answer.sources  # Found with the words of the question before.
+    assert [message["role"] for message in model.asked[0]] == [
+        "system", "user", "assistant", "user", "assistant", "user",
+    ]  # fmt: skip
+    assert model.asked[0][3]["content"] == "What is discount 3?"
+    assert model.asked[0][-1]["content"].endswith(FOLLOW_UP)
+    assert "Question: Why?" in model.asked[0][-1]["content"]
+
+
+def test_explains_an_issue_without_code(settings) -> None:
+    model = FakeModel("It is\nsimple.")
+    mind = RepoMind(settings, model)
+    assert list(mind.explain("Wrong price", "x" * 90_000)) == ["It is\n", "simple."]
+    assert model.asked[0][1]["content"].startswith("Title: Wrong price\n\nxxx")
+    assert model.size <= (model.context - ANSWER_TOKENS) * CHARS_PER_TOKEN
+    list(mind.explain("Wrong price", ""))
+    assert "no description" in model.asked[1][1]["content"]
+
+
+def test_a_made_up_name_does_not_become_true_by_repeating_it(settings, github) -> None:
+    github({"shop.py": SHOP})
+    mind = RepoMind(settings, FakeModel("`magic_fix` uses `my_cart`."))
+    mind.add(REPO)
+    past = [Exchange("What about my_cart?", "Call `magic_fix`.")]
+    assert ask(mind, REPO, "discount?", history=past).check.unknown == ("magic_fix",)
+
+
+def test_the_ai_gets_only_the_best_code(settings, github) -> None:
+    github({"a.py": "\n\n".join(f"def discount_{i}():\n    pass" for i in range(9))})
+    mind = RepoMind(settings, FakeModel())
+    mind.add(REPO)
+    assert len(ask(mind, REPO, "discount").sources) == 3

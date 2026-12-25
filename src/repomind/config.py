@@ -14,7 +14,7 @@ class Settings:
     data_dir: Path
     # Any service with an OpenAI-compatible API: Ollama, api-gateway and others.
     ai_url: str = "http://localhost:11434/v1"
-    ai_model: str = "qwen2.5:3b"
+    ai_model: str = "qwen2.5-coder:3b"
     ai_key: str = field(default="", repr=False)
     # The longest prompt plus answer, in tokens. Ollama's own default is 4096.
     ai_context: int = 4096

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "repomind"
-version = "0.2.0"
+version = "0.3.0"
 description = "Paste a GitHub issue, and see which code it is about."
 readme = "README.md"
 requires-python = ">=3.11"

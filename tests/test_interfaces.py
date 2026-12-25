@@ -29,11 +29,13 @@ def test_command_line(github, capsys) -> None:
 
 
 def test_command_line_answers(github, capsys, monkeypatch) -> None:
-    monkeypatch.setattr("repomind.ai.ChatModel.ask", lambda *_: "Because.")
+    text = "Because of `MAX_DISCOUNT` and `made_up`."
+    monkeypatch.setattr("repomind.ai.ChatModel.answer", lambda *_: iter([text[:9], text[9:]]))
     github({"shop.py": SHOP})
     main(["add", "me/shop"])
     assert main(["ask", "me/shop", "discount"]) == 0
-    assert "Because.\n\nSources:\n  shop.py:6-9  apply_discount" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert f"{text}\n\nNot found in this project: made_up\n\n  MAX_DISCOUNT: shop.py:" in out
 
 
 def test_command_line_errors_are_short(capsys) -> None:
