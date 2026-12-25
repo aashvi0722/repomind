@@ -1,0 +1,12 @@
+[server]
+address = "localhost" # Only this computer can open the page.
+
+[browser]
+gatherUsageStats = false
+
+[theme]
+base = "dark"
+primaryColor = "#318fb5"
+backgroundColor = "#001244"
+secondaryBackgroundColor = "#00265c"
+textColor = "#ffffff"

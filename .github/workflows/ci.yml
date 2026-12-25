@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule: # Finds newly discovered vulnerabilities in unchanged code.
+    - cron: "41 3 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, python: "3.11"}
+          - {os: ubuntu-latest, python: "3.13"}
+          - {os: windows-latest, python: "3.13"}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install --editable ".[dev]"
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: mypy
+      - run: pytest
+
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: pip install --editable .
+      - name: The search must stay good
+        run: python benchmarks/run.py --minimum 0.7
+      - name: Check for known vulnerabilities
+        run: |
+          pip install pip-audit
+          # Needs image arithmetic, which RepoMind never does. Pillow, which Streamlit
+          # brings along, fixes it in 13.1.0. Remove this once that is released.
+          pip-audit --skip-editable --ignore-vuln CVE-2026-137940
