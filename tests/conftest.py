@@ -120,7 +120,12 @@ def issue_data(**changes: object) -> dict[str, object]:
 
 @pytest.fixture
 def github_issue(replies: list[Reply | Exception]) -> Callable[..., None]:
-    return lambda **changes: replies.append(Reply(issue_data(**changes)))
+    """An issue, and what was said about it."""
+
+    def add(discussion: Sequence[object] = (), **changes: object) -> None:
+        replies.extend([Reply(issue_data(**changes)), Reply(list(discussion))])
+
+    return add
 
 
 class FakeModel:

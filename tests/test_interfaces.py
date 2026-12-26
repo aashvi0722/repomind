@@ -1,7 +1,8 @@
 import socket
 
 import pytest
-from conftest import SHOP
+import requests
+from conftest import SHOP, Reply
 
 from repomind.cli import main
 from repomind.errors import RepoMindError
@@ -52,7 +53,7 @@ def test_command_line_shows_an_issue(github, github_issue, capsys) -> None:
     assert "Wrong discount\nhttps://github.com/me/shop/issues/7" in out
     assert "1. shop.py:6-9  apply_discount" in out
     assert "Tests to look at:\n  none found" in out
-    assert "Reading issue #7..." in err
+    assert "Reading issue #7 and its discussion..." in err
 
 
 def test_opens_the_page_without_a_command(monkeypatch) -> None:
@@ -86,3 +87,18 @@ def test_downloads_a_project_when_it_is_needed(github, capsys) -> None:
     assert "apply_discount" in first.out and "Downloading me/shop" in first.err
     assert main(["find", "me/shop", "discount"]) == 0
     assert capsys.readouterr() == (first.out, "")
+
+
+def test_command_line_shows_a_project(github, replies, capsys) -> None:
+    github({"src/shop.py": SHOP, "CONTRIBUTING.md": "Hi"})
+    replies.append(requests.ConnectionError())
+    assert main(["about", "me/shop"]) == 0
+    out = capsys.readouterr().out
+    assert "Python: 1\n" in out and "src: 1\n" in out and "CONTRIBUTING.md" in out
+
+
+def test_command_line_lists_issues(replies, capsys) -> None:
+    item = {"number": 3, "title": "Help", "labels": [], "comments": 0}
+    replies += [Reply({"items": [item]}), Reply({"items": [item | {"number": 4}]})]
+    assert main(["issues", "me/shop"]) == 0
+    assert capsys.readouterr().out == "#3  Help  (good for beginners)\n#4  Help\n"

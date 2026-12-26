@@ -7,10 +7,10 @@ from importlib.metadata import version
 
 from repomind.config import Settings
 from repomind.errors import RepoMindError
-from repomind.issues import IssueId
+from repomind.issues import IssueId, fetch_open_issues
 from repomind.ranking import Place
 from repomind.server import PORT, serve
-from repomind.service import Answer, Guide, RepoMind
+from repomind.service import Answer, Guide, Overview, RepoMind
 from repomind.source import RepoId
 
 
@@ -39,6 +39,8 @@ def _parser() -> argparse.ArgumentParser:
     issue = commands.add_parser("issue", help="show the code that a GitHub issue is about")
     issue.add_argument("link", help="such as psf/requests#3829, or a GitHub link")
     for name, text in {
+        "about": "show what a project is, and how it is organised",
+        "issues": "list open issues that nobody is assigned to",
         "add": "download and index a repository, or update it",
         "find": "show the code that fits a question, without AI",
         "ask": "answer a question about a repository",
@@ -71,6 +73,18 @@ def _run(options: argparse.Namespace, mind: RepoMind) -> None:
             else:
                 print(f"{step}...", file=sys.stderr)
         return
+    if options.command == "about":
+        for found in mind.open_project(RepoId.parse(options.repo)):
+            if isinstance(found, Overview):
+                _print_overview(found)
+            else:
+                print(f"{found}...", file=sys.stderr)
+        return
+    if options.command == "issues":
+        for issue in fetch_open_issues(RepoId.parse(options.repo), mind.settings.github_token):
+            mark = "  (good for beginners)" if issue.is_for_beginners else ""
+            print(f"#{issue.number}  {issue.title}{mark}")
+        return
     if options.command == "list":
         for info in mind.indexes.all():
             print(f"{info.repo}  {info.commit[:7]}  {info.files} files  {info.created:%Y-%m-%d}")
@@ -98,8 +112,10 @@ def _run(options: argparse.Namespace, mind: RepoMind) -> None:
 
 def _print_guide(guide: Guide) -> None:
     print(f"\n{guide.issue.title}\n{guide.issue.id.url}\n")
-    _print_places("Likely places, best first:", guide.places)
-    _print_places("Tests to look at:", guide.tests)
+    _print_places("Likely places, best first:", guide.results.places)
+    _print_places("Tests to look at:", guide.results.tests)
+    for pull in guide.discussion.pull_requests:
+        print(f"Mentioned by pull request #{pull.number} ({pull.state}): {pull.title}")
 
 
 def _print_places(heading: str, places: list[Place]) -> None:
@@ -119,3 +135,14 @@ def _print_sources(answer: Answer) -> None:
     if not answer.check.mentions:
         for chunk in answer.sources:
             print(f"  {chunk.location}  {chunk.name}")
+
+
+def _print_overview(overview: Overview) -> None:
+    project = overview.project
+    print(f"\n{overview.info.repo}: {project.description if project else ''}\n")
+    for heading, counts in (("Languages", overview.languages), ("Folders", overview.folders)):
+        print(f"{heading}, with their number of files:")
+        for name, count in counts:
+            print(f"  {name}: {count}")
+    if overview.documents.contributing_path:
+        print(f"How to contribute: {overview.documents.contributing_path}")

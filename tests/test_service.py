@@ -2,7 +2,8 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from conftest import SHOP, FakeModel, ask
+import requests
+from conftest import SHOP, FakeModel, Reply, ask, issue_data
 
 from repomind.config import Settings
 from repomind.errors import RepoMindError
@@ -15,6 +16,7 @@ from repomind.service import (
     NOTHING_FOUND,
     Exchange,
     RepoMind,
+    _folders,
 )
 from repomind.source import RepoId
 
@@ -144,7 +146,7 @@ def test_an_older_index_is_used_while_offline(settings, github, github_issue, mo
     monkeypatch.setattr("repomind.source.RepoId.url", property(lambda _: "file:///missing"))
     github_issue()
     *_, guide = mind.open_issue(IssueId(REPO, 7))
-    assert guide.places
+    assert guide.results.places
 
 
 def test_people_who_ask_together_share_one_download(settings, github, monkeypatch) -> None:
@@ -164,7 +166,7 @@ def test_the_open_code_is_used_once_and_first(settings, github) -> None:
     mind.add(REPO)
     code = mind.indexes.at(REPO, "shop.py", 8)
     assert code.name == "apply_discount"
-    sources = ask(mind, REPO, "cart item discount", about=code).sources
+    sources = ask(mind, REPO, "cart item discount", title="Issue", about=code).sources
     assert sources[0] == code and sources.count(code) == 1 and len(sources) > 1
 
 
@@ -208,7 +210,7 @@ def test_explains_an_issue_without_code(settings) -> None:
     model = FakeModel("It is\nsimple.")
     mind = RepoMind(settings, model)
     assert list(mind.explain("Wrong price", "x" * 90_000)) == ["It is\n", "simple."]
-    assert model.asked[0][1]["content"].startswith("Title: Wrong price\n\nxxx")
+    assert model.asked[0][1]["content"].startswith("Issue: Wrong price\nxxx")
     assert model.size <= (model.context - ANSWER_TOKENS) * CHARS_PER_TOKEN
     list(mind.explain("Wrong price", ""))
     assert "no description" in model.asked[1][1]["content"]
@@ -263,3 +265,94 @@ def test_calls_on_other_objects_are_not_in_the_same_file(settings, github) -> No
     mind.add(REPO)
     code = mind.indexes.at(REPO, "a.py", 3)
     assert [chunk.name for chunk in mind._called_by(REPO, code)] == ["A.stop"]
+
+
+README = "# Shop\nA shop for students."
+
+
+def prompt_for(mind: RepoMind, question: str, **options: object) -> str:
+    ask(mind, REPO, question, **options)
+    return mind._model.asked[-1][-1]["content"]
+
+
+@pytest.fixture
+def shop(settings, github) -> RepoMind:
+    files = {"src/shop/shop.py": SHOP, "README.md": README, "CONTRIBUTING.md": "Say hello first."}
+    github(files)
+    mind = RepoMind(settings, FakeModel("To fix this, call `apply_discount`."))
+    mind.add(REPO)
+    return mind
+
+
+@pytest.mark.parametrize(
+    "question",
+    ["What does this project do?", "How is this project organised?", "Tell me about the repo",
+     "How do I start contributing?", "Summarise the README",
+     "What is this project used for, a shopping cart?"],
+)  # fmt: skip
+def test_general_questions_use_the_readme_and_no_code(shop, question) -> None:
+    prompt = prompt_for(shop, question, about=shop.indexes.at(REPO, "src/shop/shop.py", 1))
+    assert README in prompt and "Languages: Python (1 files)" in prompt
+    assert "src" in prompt and "###" not in prompt
+    assert ("Say hello first." in prompt) == ("contributing" in question)
+
+
+def test_questions_about_code_in_a_project(shop) -> None:
+    code = shop.indexes.at(REPO, "src/shop/shop.py", 12)
+    assert code.name == "ShoppingCart"
+    unrelated = prompt_for(shop, "How does the discount work?", about=code)
+    assert unrelated.startswith("### src/shop/shop.py:6-9") and README in unrelated
+    assert prompt_for(shop, "What does this do?", about=code).startswith("### src/shop/shop.py:12")
+    assert prompt_for(shop, "What is ShoppingCart?", about=code).startswith(
+        "### src/shop/shop.py:12"
+    )
+
+
+def test_answers_about_a_project_are_not_stopped(shop) -> None:
+    text = "First line.\nTo fix this, call `apply_discount`."
+    shop._model.text = text
+    assert ask(shop, REPO, "How do I use the discount?").text == text
+    assert ask(shop, REPO, "How do I use the discount?", title="Issue").text != text
+
+
+def test_the_discussion_gets_a_fair_share_of_the_prompt(shop) -> None:
+    prompt = prompt_for(shop, "discount?", title="Wrong", body="b" * 9_000, discussion="d" * 9_000)
+    assert 0.7 < prompt.count("ddd") / prompt.count("bbb") < 1.4
+    assert "Discussion:\nddd" in prompt
+    short = prompt_for(shop, "discount?", title="Wrong", body="Short.", discussion="d" * 9_000)
+    assert "Short.\n\nDiscussion:" in short and short.count("d") > prompt.count("d")
+    list(shop.explain("Wrong", "Short.", "boss: No."))
+    explained = shop._model.asked[-1][-1]["content"]
+    assert "boss: No." in explained and "**What people said:**" in explained
+
+
+def test_opens_projects_and_issues(settings, github, github_issue, replies) -> None:
+    github({"shop.py": SHOP})
+    mind = RepoMind(settings)
+    replies.append(requests.ConnectionError())  # Details from GitHub are not essential.
+    *_, overview = mind.open("https://github.com/me/shop")
+    assert (overview.info.repo, overview.project) == (REPO, None)
+    comment = {"event": "commented", "body": "Hi", "user": {"login": "a"}}
+    github_issue([comment])
+    *_, guide = mind.open("https://github.com/me/shop/issues/7")
+    assert guide.discussion.comments[0].text == "Hi"
+    replies += [Reply(issue_data()), Reply({}, 500)]
+    *_, guide = mind.open("me/shop#7")
+    assert guide.discussion.comments == () and guide.results.places
+
+
+@pytest.mark.parametrize(
+    ("paths", "expected"),
+    [
+        ([], []),
+        (["a.py", "b.py"], [("(top level)", 2)]),
+        (["src/x/a/1", "src/x/a/2", "src/x/a/3", "src/x/b/1", "src/x/b/2", "t/1", "s"],
+         [("src/x/a", 3), ("src/x/b", 2), ("t", 1), ("(top level)", 1)]),
+        (["src/1", "src/2", "src/3", "src/x/1", "t/1"], [("src", 4), ("t", 1)]),
+        ([f"{n}/a" for n in range(20)], [(str(n), 1) for n in range(8)]),
+        (["a/x/1", "a/x/2", "b/1", "b/2"], [("a", 2), ("b", 2)]),
+        (["a/b/c/d/e/f"], [("a/b/c/d/e", 1)]),
+    ],
+)  # fmt: skip
+def test_counts_files_in_folders(paths, expected) -> None:
+    assert _folders(paths) == expected

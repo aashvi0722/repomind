@@ -11,6 +11,7 @@ import os
 import socket
 import webbrowser
 from collections.abc import Awaitable, Callable, Iterator
+from dataclasses import asdict
 from importlib import resources
 from typing import Annotated, Any
 from urllib.parse import urlsplit
@@ -23,9 +24,17 @@ from pydantic import BaseModel, Field
 
 from repomind.chunking import Chunk
 from repomind.errors import RepoMindError
-from repomind.issues import IssueId
+from repomind.issues import Discussion, Issue, fetch_open_issues
 from repomind.ranking import Place
-from repomind.service import MAX_QUESTION_CHARS, Answer, Exchange, Guide, RepoMind
+from repomind.service import (
+    MAX_QUESTION_CHARS,
+    Answer,
+    Exchange,
+    Guide,
+    Overview,
+    RepoMind,
+    Results,
+)
 from repomind.source import RepoId
 
 HOST = "127.0.0.1"
@@ -60,13 +69,18 @@ Text = Annotated[str, Field(max_length=500)]
 LongText = Annotated[str, Field(max_length=8_000)]
 
 
-class IssueRequest(BaseModel):
+class LinkRequest(BaseModel):
     link: Text
 
 
 class Position(BaseModel):
     path: Text
     line: int = Field(ge=1, le=10_000_000)
+
+
+class SearchRequest(BaseModel):
+    repo: Text
+    words: Text
 
 
 class PastExchange(BaseModel):
@@ -79,6 +93,8 @@ class Question(BaseModel):
     question: Annotated[str, Field(max_length=MAX_QUESTION_CHARS)]
     title: Text = ""
     body: LongText = ""
+    discussion: LongText = ""
+    description: Text = ""
     about: Position | None = None
     history: Annotated[list[PastExchange], Field(max_length=5)] = []
 
@@ -86,6 +102,7 @@ class Question(BaseModel):
 class ExplainRequest(BaseModel):
     title: Text
     body: LongText
+    discussion: LongText = ""
 
 
 def create_app(mind: RepoMind) -> FastAPI:
@@ -121,10 +138,18 @@ def create_app(mind: RepoMind) -> FastAPI:
         local = url.hostname in LOCAL_NAMES
         return {"model": mind.settings.ai_model, "place": "this computer" if local else url.netloc}
 
-    @app.post("/api/issue")
-    def issue(request: IssueRequest) -> Response:
-        steps = mind.open_issue(IssueId.parse(request.link))
-        return _stream(_guide(s) if isinstance(s, Guide) else {"step": s} for s in steps)
+    @app.post("/api/open")
+    def open(request: LinkRequest) -> Response:
+        return _stream(_opened(step) for step in mind.open(request.link))
+
+    @app.get("/api/issues")
+    def issues(repo: str) -> dict[str, Any]:
+        found = fetch_open_issues(RepoId.parse(repo), mind.settings.github_token)
+        return {"issues": [asdict(issue) for issue in found]}
+
+    @app.post("/api/search")
+    def search(request: SearchRequest) -> dict[str, Any]:
+        return _results(mind.search(RepoId.parse(request.repo), request.words))
 
     @app.get("/api/file")
     def file(repo: str, path: str) -> dict[str, str]:
@@ -142,6 +167,8 @@ def create_app(mind: RepoMind) -> FastAPI:
             request.question,
             title=request.title,
             body=request.body,
+            discussion=request.discussion,
+            description=request.description,
             about=mind.indexes.at(repo, place.path, place.line) if place else None,
             history=[Exchange(past.question, past.answer) for past in request.history],
         )
@@ -149,10 +176,12 @@ def create_app(mind: RepoMind) -> FastAPI:
 
     @app.post("/api/explain")
     def explain(request: ExplainRequest) -> Response:
-        parts = mind.explain(request.title, request.body)
+        parts = mind.explain(request.title, request.body, request.discussion)
         return _stream({"text": part} for part in parts)
 
     app.mount("/web", StaticFiles(directory=str(web)))
+    # After everything else, because /api/about looks like a project as well.
+    app.get("/{owner}/{name}")(page)
     return app
 
 
@@ -190,25 +219,50 @@ def _stream(messages: Iterator[dict[str, Any]]) -> Response:
     return StreamingResponse(lines(), media_type="application/x-ndjson")
 
 
-def _guide(guide: Guide) -> dict[str, Any]:
-    issue, info = guide.issue, guide.info
+def _opened(step: str | Guide | Overview) -> dict[str, Any]:
+    if isinstance(step, str):
+        return {"step": step}
+    info = step.info
+    result: dict[str, Any] = {
+        "repo": str(info.repo),
+        "code": {"commit": info.commit, "files": info.files, "url": info.repo.url},
+    }
+    if isinstance(step, Guide):
+        result |= {"issue": _issue(step.issue, step.discussion), "results": _results(step.results)}
+    else:
+        result |= {"overview": _overview(step)}
+    return {"opened": result}
+
+
+def _issue(issue: Issue, discussion: Discussion) -> dict[str, Any]:
     return {
-        "guide": {
-            "issue": {
-                "repo": str(info.repo),
-                "number": issue.id.number,
-                "url": issue.id.url,
-                "title": issue.title,
-                "body": issue.body,
-                "open": issue.is_open,
-                "assigned": issue.is_assigned,
-                "comments": issue.comments,
-                "labels": issue.labels,
-            },
-            "code": {"commit": info.commit, "files": info.files, "url": info.repo.url},
-            "places": [_place(place) for place in guide.places],
-            "tests": [_place(place) for place in guide.tests],
-        }
+        "number": issue.id.number,
+        "url": issue.id.url,
+        "title": issue.title,
+        "body": issue.body,
+        "open": issue.is_open,
+        "assigned": issue.is_assigned,
+        "labels": issue.labels,
+        "comments": [asdict(comment) for comment in discussion.comments],
+        "pulls": [asdict(pull) for pull in discussion.pull_requests],
+    }
+
+
+def _overview(overview: Overview) -> dict[str, Any]:
+    project, documents = overview.project, overview.documents
+    return {
+        "readme": documents.readme,
+        "contributing": documents.contributing_path,
+        "languages": overview.languages,
+        "folders": overview.folders,
+        "project": project and asdict(project) | {"repo": str(project.repo)},
+    }
+
+
+def _results(results: Results) -> dict[str, Any]:
+    return {
+        "places": [_place(place) for place in results.places],
+        "tests": [_place(place) for place in results.tests],
     }
 
 

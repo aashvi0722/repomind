@@ -1,29 +1,14 @@
 import { render } from "./answer.js";
 import * as api from "./api.js";
-import { highlight, languageName } from "./highlight.js";
+import { showCode } from "./code.js";
+import { $, breakable, fileName, make } from "./dom.js";
+import { languageName } from "./highlight.js";
 
 const EXAMPLES = [
+  { link: "pallets/flask", title: "A web framework for Python" },
   { link: "psf/requests#3829", title: "Session.verify=False ignored when REQUESTS_CA_BUNDLE is set" },
 ];
 const MAX_RECENT = 5;
-const LINE_HEIGHT = 22; // The same as in style.css.
-const LINES_PER_BLOCK = 200;
-
-const $ = (id) => document.getElementById(id);
-
-/** Creates an element. Text is always added as text, so nothing in it can become HTML. */
-function make(tag, properties = {}, ...children) {
-  const { className, ...rest } = properties;
-  const element = Object.assign(document.createElement(tag), rest);
-  if (className) element.className = className;
-  element.append(...children);
-  return element;
-}
-
-const fileName = (path) => path.split("/").pop();
-
-/** Lets a long name break after "." and "_" instead of anywhere. */
-const breakable = (name) => name.split(/(?<=[._])/).flatMap((part) => [part, make("wbr")]);
 
 // ---- Colours ----
 
@@ -50,7 +35,7 @@ function store(name, value) {
   }
 }
 
-function recentIssues() {
+function recentLinks() {
   try {
     const saved = JSON.parse(localStorage.getItem("recent"));
     const isValid = (item) => typeof item?.link === "string" && typeof item?.title === "string";
@@ -61,7 +46,7 @@ function recentIssues() {
 }
 
 function remember(link, title) {
-  const others = recentIssues().filter((item) => item.link !== link);
+  const others = recentLinks().filter((item) => item.link !== link);
   store("recent", JSON.stringify([{ link, title }, ...others].slice(0, MAX_RECENT)));
 }
 
@@ -76,7 +61,7 @@ function showScreen(name) {
 
 function showHome(error = "") {
   search.abort();
-  const recent = recentIssues();
+  const recent = recentLinks();
   $("links-title").textContent = recent.length ? "Recent:" : "Or try one:";
   $("links").replaceChildren(
     ...(recent.length ? recent : EXAMPLES).map(({ link, title }) => {
@@ -91,10 +76,10 @@ function showHome(error = "") {
   $("link").focus();
 }
 
-/** Turns psf/requests#3829 into /psf/requests/issues/3829. */
+/** Turns psf/requests#3829 into /psf/requests/issues/3829, and leaves psf/requests alone. */
 const pathOf = (link) => `/${link.replace("#", "/issues/")}`;
 
-async function findCode(link, { isNew = true } = {}) {
+async function open(link, { isNew = true } = {}) {
   search.abort();
   search = new AbortController();
   const { signal } = search;
@@ -104,19 +89,11 @@ async function findCode(link, { isNew = true } = {}) {
   $("error").textContent = "";
   showScreen("searching");
   try {
-    const guide = await api.openIssue(
-      link,
-      (step) => $("steps").append(make("li", { textContent: step })),
-      signal,
-    );
+    const onStep = (step) => $("steps").append(make("li", { textContent: step }));
+    const opened = await api.open(link, onStep, signal);
     if (signal.aborted) return;
-    const name = `${guide.issue.repo}#${guide.issue.number}`;
-    remember(name, guide.issue.title);
-    current.link = guide.issue.url.replace("https://", "");
-    if (location.pathname !== pathOf(name)) {
-      history[isNew ? "pushState" : "replaceState"](null, "", pathOf(name));
-    }
-    showGuide(guide);
+    resetChat();
+    show(opened, isNew);
   } catch (error) {
     if (signal.aborted) return;
     if (location.pathname !== "/") history.replaceState(null, "", "/");
@@ -128,7 +105,7 @@ for (const form of document.querySelectorAll("[data-search]")) {
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     const link = form.elements.link.value.trim();
-    if (link) findCode(link);
+    if (link) open(link);
   });
 }
 
@@ -137,7 +114,7 @@ function openAddress() {
     current.link = "";
     showHome();
   } else {
-    findCode(`github.com${location.pathname}`, { isNew: false });
+    open(`github.com${location.pathname}`, { isNew: false });
   }
 }
 
@@ -156,49 +133,195 @@ addEventListener("popstate", openAddress);
 
 const current = {
   link: "",
-  guide: null,
+  repo: "",
+  code: null, // The version of the project: commit, files and url.
+  issue: null, // Missing while someone looks at a whole project.
+  overview: null,
   place: null, // What the code panel shows: a path and lines, and why.
   tabs: [], // One place for every open file.
   files: new Map(), // Promises of the text of files, by path.
 };
 
-function showGuide(guide) {
-  const { issue, code } = guide;
-  Object.assign(current, { guide, place: null, tabs: [], files: new Map() });
-  document.title = `${issue.title} - RepoMind`;
+/** Shows a project or an issue that was opened. */
+function show({ repo, code, issue = null, overview = null, results }, isNew) {
+  const name = issue ? `${repo}#${issue.number}` : repo;
+  const title = issue?.title ?? overview.project?.description ?? "";
+  remember(name, title);
+  if (location.pathname !== pathOf(name)) {
+    history[isNew ? "pushState" : "replaceState"](null, "", pathOf(name));
+  }
+  document.title = `${issue?.title ?? repo} - RepoMind`;
+  const link = `github.com${pathOf(name)}`;
+  Object.assign(current, { link, repo, code, issue, overview, place: null, tabs: [], files: new Map() });
 
-  $("issue-link").textContent = `${issue.repo} #${issue.number}`;
+  $("project-card").hidden = $("open-issues").hidden = Boolean(issue);
+  $("issue-card").hidden = !issue;
+  $("results").hidden = !issue;
+  $("ask-title").textContent = `Ask about this ${issue ? "issue" : "project"}`;
+  $("status-code").textContent = `${repo} at ${code.commit.slice(0, 7)}, ${code.files.toLocaleString("en")} files read`;
+  showScreen("result");
+  if (issue) {
+    showIssue(issue);
+    showResults(results);
+  } else {
+    showProject(overview);
+  }
+}
+
+function showResults({ places, tests }) {
+  const { issue } = current;
+  $("results").hidden = false;
+  $("places-title").textContent = issue ? "Likely places, best first" : "Found in the code, best first";
+  const none = (text) => make("li", { className: "none", textContent: text });
+  const hint = issue
+    ? "No matching code found. The issue may be about something that is not in the code, such as the documentation."
+    : "Nothing found. Try words that could appear in the code.";
+  $("places").replaceChildren(...(places.length ? places.map((place, i) => placeButton(place, i + 1)) : [none(hint)]));
+  $("tests").replaceChildren(...(tests.length ? tests.map((place) => placeButton(place)) : [none("No matching tests found.")]));
+  const first = places[0] ?? tests[0];
+  if (first) showPlace(first);
+  else showNoPlace();
+}
+
+// ---- An issue ----
+
+function showIssue(issue) {
+  $("to-project").textContent = `All about ${current.repo}`;
+  $("to-project").href = pathOf(current.repo);
+  $("issue-link").textContent = `${current.repo} #${issue.number}`;
   $("issue-link").href = issue.url;
   $("issue-title").textContent = issue.title;
   $("issue-state").textContent = describeState(issue);
   $("issue-body").textContent = issue.body || "This issue has no description.";
-  $("issue-body").parentElement.open = false;
-
-  $("places").replaceChildren(...guide.places.map((place, i) => placeButton(place, i + 1)));
-  $("tests").replaceChildren(...guide.tests.map((place) => placeButton(place)));
-  if (!guide.tests.length) $("tests").append(make("li", { className: "none", textContent: "No matching tests found." }));
-  if (!guide.places.length) {
-    const text = "No matching code found. The issue may be about something that is not in the code, such as the documentation.";
-    $("places").append(make("li", { className: "none", textContent: text }));
-  }
-
-  $("status-code").textContent = `${issue.repo} at ${code.commit.slice(0, 7)}, ${code.files.toLocaleString("en")} files read`;
-  resetChat();
-  showScreen("result");
-  const first = guide.places[0] ?? guide.tests[0];
-  if (first) showPlace(first);
-  else clearCode();
+  $("pulls").replaceChildren(
+    ...issue.pulls.map(({ number, title, url, state }) =>
+      make("li", {}, "Pull request ", make("a", { href: url, target: "_blank", rel: "noopener", textContent: `#${number}` }), ` (${state}) mentions it: ${title}`),
+    ),
+  );
+  const { comments } = issue;
+  $("comments-details").hidden = !comments.length;
+  $("comments-details").firstElementChild.textContent = `Read ${comments.length === 1 ? "the comment" : `${comments.length} comments`}`;
+  $("comments").replaceChildren(
+    ...comments.flatMap(({ author, is_maintainer, text }) => [
+      make("strong", { textContent: is_maintainer ? `${author}, maintainer` : author }),
+      make("p", { textContent: text }),
+    ]),
+  );
+  for (const details of $("issue-card").querySelectorAll("details")) details.open = false;
 }
 
-function describeState({ open, assigned, comments, labels }) {
+function describeState({ open, assigned, labels, pulls }) {
   const facts = [];
   if (!open) facts.push("Closed, so the code may already be fixed.");
   else if (assigned) facts.push("Open, but someone is already assigned.");
+  else if (pulls.some(({ state }) => state === "open")) facts.push("Open, but someone may already work on it.");
   else facts.push("Open, and nobody is assigned.");
-  if (comments) facts.push(`${comments} ${comments === 1 ? "comment" : "comments"} on GitHub.`);
   if (labels.length) facts.push(`Labels: ${labels.join(", ")}.`);
   return facts.join(" ");
 }
+
+/** Writes the discussion for the AI. Maintainers know most, so they come first. */
+function discussionText({ comments, pulls }) {
+  const inOrder = [...comments.filter((c) => c.is_maintainer), ...comments.filter((c) => !c.is_maintainer)];
+  return [
+    ...pulls.map(({ number, title, state }) => `Pull request #${number} (${state}): ${title}`),
+    ...inOrder.map(({ author, is_maintainer, text }) => `${author}${is_maintainer ? " (maintainer)" : ""}: ${text.slice(0, 400)}`),
+  ].join("\n");
+}
+
+// ---- A project ----
+
+function showProject(overview) {
+  $("project-link").href = current.code.url;
+  $("project-name").textContent = current.repo;
+  $("project-description").textContent = overview.project?.description ?? "";
+  $("find").reset();
+  $("open-issue").reset();
+  $("overview").replaceChildren(...describeProject(overview));
+  $("overview").scrollTop = 0;
+  showNoPlace();
+  showOpenIssues(current.repo);
+}
+
+function describeProject({ project, languages, folders, contributing, readme }) {
+  const { url, commit } = current.code;
+  const link = (text, href) => make("a", { href, textContent: text, target: "_blank", rel: "noopener" });
+  const files = (count) => `${count.toLocaleString("en")} ${count === 1 ? "file" : "files"}`;
+  const facts = [];
+  if (project) {
+    facts.push(`${project.stars.toLocaleString("en")} stars`);
+    if (project.license) facts.push(`${project.license} license`);
+    if (project.topics.length) facts.push(`about ${project.topics.slice(0, 6).join(", ")}`);
+  }
+  const parts = [make("h2", { textContent: current.repo })];
+  if (project?.is_archived) parts.push(make("p", { className: "warning", textContent: "This project is archived, so it accepts no changes any more." }));
+  if (project?.description) parts.push(make("p", { textContent: project.description }));
+  if (facts.length) parts.push(make("p", { className: "hint", textContent: facts.join(" · ") }));
+  if (project?.homepage) parts.push(make("p", {}, link(project.homepage.replace(/^https:\/\/|\/$/g, ""), project.homepage)));
+  parts.push(
+    make("h3", { textContent: "How it is built" }),
+    make("p", { textContent: `Written in ${languages.map(([name, count]) => `${name} (${files(count)})`).join(", ")}.` }),
+    make("ul", { className: "folders" }, ...folders.map(([name, count]) => make("li", {}, make("span", { className: "mono", textContent: name }), make("span", { textContent: files(count) })))),
+    make("h3", { textContent: "How to contribute" }),
+    make("p", {}, ...(contributing ? ["Read the ", link("guide for contributors", `${url}/blob/${commit}/${contributing}`), " first, then pick an issue on the left."] : ["This project has no guide for contributors. Look at recently merged pull requests to see how people work here."])),
+  );
+  if (readme) {
+    parts.push(make("h3", { textContent: "What it says about itself" }), ...render(readme), make("p", {}, link("Read everything on GitHub", `${url}#readme`)));
+  }
+  return parts;
+}
+
+async function showOpenIssues(repo) {
+  $("issues").replaceChildren();
+  $("issues-note").textContent = "Loading...";
+  let note = "";
+  try {
+    const issues = await api.openIssues(repo);
+    if (current.repo !== repo || current.issue) return;
+    $("issues").replaceChildren(...issues.map(issueLink));
+    if (!issues.length) note = "None right now.";
+  } catch (error) {
+    if (current.repo !== repo || current.issue) return;
+    note = error.message;
+  }
+  $("issues-note").textContent = note;
+  $("issues-note").hidden = !note;
+}
+
+function issueLink({ number, title, comments, is_for_beginners }) {
+  const details = [`#${number}`];
+  if (is_for_beginners) details.push("good for beginners");
+  if (comments) details.push(`${comments} ${comments === 1 ? "comment" : "comments"}`);
+  const anchor = make(
+    "a",
+    { href: pathOf(`${current.repo}#${number}`) },
+    make("span", { className: "name", textContent: title }),
+    make("span", { className: "where", textContent: details.join(", ") }),
+  );
+  return make("li", {}, anchor);
+}
+
+$("find").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const words = event.target.elements.words.value.trim();
+  const { repo } = current;
+  if (!words) return;
+  try {
+    const results = await api.search(repo, words);
+    if (current.repo === repo && !current.issue) showResults(results);
+  } catch (error) {
+    showResults({ places: [], tests: [] });
+    $("places").replaceChildren(make("li", { className: "none error", textContent: error.message }));
+  }
+});
+
+$("open-issue").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const number = event.target.elements.number.value.replace("#", "").trim();
+  if (/^\d{1,9}$/.test(number)) open(`${current.repo}#${number}`);
+});
+
+// ---- The code panel ----
 
 function placeButton(place, number) {
   const button = make(
@@ -214,7 +337,7 @@ function placeButton(place, number) {
 
 function readFile(path) {
   if (!current.files.has(path)) {
-    const text = api.readFile(current.guide.issue.repo, path);
+    const text = api.readFile(current.repo, path);
     text.catch(() => current.files.delete(path)); // So that it can be tried again.
     current.files.set(path, text);
   }
@@ -222,16 +345,16 @@ function readFile(path) {
 }
 
 async function showPlace(place, { scroll = false } = {}) {
-  const { guide } = current;
+  const { code } = current;
   current.place = place;
+  $("result").dataset.panel = "code";
   const tab = current.tabs.findIndex(({ path }) => path === place.path);
   if (tab < 0) current.tabs.push(place);
   else current.tabs[tab] = place;
 
   $("path").textContent = place.path;
-  $("code-link").hidden = false;
   const path = place.path.split("/").map(encodeURIComponent).join("/");
-  $("code-link").href = `${guide.code.url}/blob/${guide.code.commit}/${path}#L${place.start}-L${place.end}`;
+  $("code-link").href = `${code.url}/blob/${code.commit}/${path}#L${place.start}-L${place.end}`;
   $("why").replaceChildren(...explainPlace(place));
   $("status-file").textContent = `${languageName(place.path)}, lines ${place.start} to ${place.end}`;
   for (const button of document.querySelectorAll(".places button")) {
@@ -245,7 +368,7 @@ async function showPlace(place, { scroll = false } = {}) {
   try {
     const text = await readFile(place.path);
     if (current.place !== place) return; // Something else was opened meanwhile.
-    showCode(text, place);
+    showCode($("lines"), text, place);
   } catch (error) {
     if (current.place !== place) return;
     $("lines").dataset.path = "";
@@ -259,85 +382,62 @@ function explainPlace({ reason, terms = [], name, text }) {
     const separator = i === 0 ? "" : i === terms.length - 1 ? " and " : ", ";
     return [separator, make("strong", { textContent: term })];
   });
-  const words = list.length ? ["It shares ", ...list, " with the issue."] : [];
-  if (reason === "trace") return ["The error in the issue passes through this code. ", ...words];
-  if (reason === "name") return ["The issue mentions ", make("strong", { textContent: name.split(".").pop() }), ". ", ...words];
+  const subject = current.issue ? "issue" : "search";
+  const words = list.length ? ["It shares ", ...list, ` with the ${subject}.`] : [];
+  if (reason === "trace") return [`The error in the ${subject} passes through this code. `, ...words];
+  if (reason === "name") return [`The ${subject} mentions `, make("strong", { textContent: name.split(".").pop() }), ". ", ...words];
   if (reason === "words") return words;
   if (text) return ["The answer mentions ", make("strong", { textContent: text }), " here."];
   return ["The AI was given this code."];
 }
 
-function clearCode() {
-  $("tabs").replaceChildren();
-  $("why").replaceChildren();
-  $("path").textContent = $("status-file").textContent = "";
-  $("code-link").hidden = true;
-  $("lines").replaceChildren();
-  $("lines").dataset.path = "";
+/** Shows what a project is about, or nothing if there is no code for an issue. */
+function showNoPlace() {
+  current.place = null;
+  $("result").dataset.panel = current.overview ? "overview" : "empty";
+  $("status-file").textContent = "";
+  for (const button of document.querySelectorAll(".places button")) button.setAttribute("aria-pressed", false);
+  showTabs();
   showIdeas();
 }
 
 function showTabs() {
-  $("tabs").replaceChildren(
-    ...current.tabs.map((place) => {
-      const name = fileName(place.path);
-      const isOpen = place === current.place;
-      const open = make("button", { type: "button", textContent: name, title: place.path, onclick: () => showPlace(place) });
-      open.setAttribute("aria-pressed", isOpen);
-      const tab = make("div", { className: isOpen ? "tab open" : "tab" }, open);
-      if (current.tabs.length > 1) {
-        const close = make("button", { type: "button", className: "close", textContent: "×", onclick: () => closeTab(place) });
-        close.setAttribute("aria-label", `Close ${name}`);
-        tab.append(close);
-      }
-      return tab;
-    }),
-  );
-  $("tabs").querySelector(".open").scrollIntoView({ block: "nearest", inline: "nearest" });
+  const tabs = current.tabs.map((place) => {
+    const name = fileName(place.path);
+    const canClose = current.tabs.length > 1 || current.overview;
+    return makeTab(name, place === current.place, () => showPlace(place), canClose && (() => closeTab(place)), place.path);
+  });
+  if (current.overview) tabs.unshift(makeTab("About", !current.place, showNoPlace));
+  $("tabs").replaceChildren(...tabs);
+  $("tabs").querySelector(".open")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
+function makeTab(name, isOpen, open, close, title = "") {
+  const button = make("button", { type: "button", textContent: name, title, onclick: open });
+  button.setAttribute("aria-pressed", isOpen);
+  const tab = make("div", { className: isOpen ? "tab open" : "tab" }, button);
+  if (close) {
+    const cross = make("button", { type: "button", className: "close", textContent: "×", onclick: close });
+    cross.setAttribute("aria-label", `Close ${name}`);
+    tab.append(cross);
+  }
+  return tab;
 }
 
 function closeTab(place) {
   const index = current.tabs.indexOf(place);
   current.tabs.splice(index, 1);
-  if (place === current.place) showPlace(current.tabs[Math.max(0, index - 1)]);
-  else showTabs();
-}
-
-function showCode(text, place) {
-  const container = $("lines");
-  if (container.dataset.path !== place.path) {
-    const lines = highlight(text, place.path).map((parts, i) => {
-      const line = make("div", { className: "line" }, ...parts.map(([kind, part]) => (kind ? make("span", { className: kind, textContent: part }) : part)));
-      line.dataset.number = i + 1; // Shown by the style sheet, so copied code has no numbers.
-      return line;
-    });
-    // The browser only draws the blocks that are visible, which keeps long files fast.
-    const blocks = [];
-    for (let i = 0; i < lines.length; i += LINES_PER_BLOCK) {
-      const part = lines.slice(i, i + LINES_PER_BLOCK);
-      const block = make("div", { className: "block" }, ...part);
-      block.style.containIntrinsicHeight = `${part.length * LINE_HEIGHT}px`;
-      blocks.push(block);
-    }
-    container.replaceChildren(...blocks);
-    container.dataset.path = place.path;
-  }
-
-  const lineAt = (number) => container.children[Math.floor((number - 1) / LINES_PER_BLOCK)]?.children[(number - 1) % LINES_PER_BLOCK];
-  for (const line of container.querySelectorAll(".inside")) line.classList.remove("inside", "match");
-  for (let n = place.start; n <= place.end; n++) lineAt(n)?.classList.add("inside");
-  for (const n of place.lines ?? []) lineAt(n)?.classList.add("match");
-
-  // Show the start of the function if the first match is visible as well.
-  const visible = Math.floor(container.clientHeight / LINE_HEIGHT);
-  const match = place.lines?.[0] ?? place.start;
-  const top = match - place.start < visible - 6 ? place.start - 2 : match - Math.floor(visible / 3);
-  container.scrollTo(0, Math.max(0, top - 1) * LINE_HEIGHT);
+  const next = current.tabs[Math.max(0, index - 1)];
+  if (place !== current.place) showTabs();
+  else if (next) showPlace(next);
+  else showNoPlace();
 }
 
 // ---- Questions ----
 
 const EXPLAIN_ISSUE = /^(please )?explain (this|the) issue\b/i;
+const OTHER_ISSUE = /(?:\bissue (?:number )?#?|(?:^|\s)#)(\d{1,9})\b/i;
+const WHAT_IS_IT = /\b(explain|about|summar\w+|what is|what's|mean)\b/i;
 const MAX_BODY = 6000; // More of an issue does not fit into the prompt.
 let asking = null; // Stops the answer that is being written.
 let exchanges = []; // Questions and answers that a follow-up can refer to.
@@ -350,39 +450,53 @@ function resetChat() {
 }
 
 function showIdeas() {
-  const { place, guide } = current;
+  const { place, issue } = current;
   const isIdle = !$("chat").childElementCount;
   $("ideas").hidden = !isIdle;
   if (!isIdle) return;
-  const ideas = [["Explain this issue in simple words", explain]];
-  if (place) {
-    const name = place.name === place.path ? fileName(place.path) : place.name.split(".").pop();
-    ideas.push([`What does ${name} do?`, ask]);
-    if (guide.places.includes(place)) ideas.push([`How could ${name} cause this issue?`, ask]);
-  }
+  const name = place && (place.name === place.path ? fileName(place.path) : place.name.split(".").pop());
+  const ideas = issue
+    ? ["Explain this issue in simple words", issue.comments.length && "What did people say about it?", place && `How could ${name} cause this issue?`]
+    : ["What does this project do?", place ? `What does ${name} do?` : "How is this project organised?", "How do I start contributing?"];
   $("ideas").replaceChildren(
-    ...ideas.map(([text, run]) => make("button", { type: "button", textContent: text, onclick: () => run(text) })),
+    ...ideas.filter(Boolean).map((text) => make("button", { type: "button", textContent: text, onclick: () => ask(text) })),
   );
 }
 
+/** Answers a question. If it is about another issue of the project, that one is opened first. */
 function ask(question) {
-  const { guide, place } = current;
-  const { title, body, repo } = guide.issue;
-  const request = {
+  const number = Number(OTHER_ISSUE.exec(question)?.[1]);
+  const isOther = number && number !== current.issue?.number;
+  return converse(question, async (onText, signal) => {
+    if (isOther) {
+      const opened = await api.open(`${current.repo}#${number}`, () => {}, signal);
+      if (signal.aborted) return;
+      show(opened, true);
+    }
+    const { issue } = current;
+    if (issue && (EXPLAIN_ISSUE.test(question) || (isOther && WHAT_IS_IT.test(question)))) {
+      return api.explain(aboutIssue(issue), onText, signal);
+    }
+    return api.ask({ ...describeQuestion(), question }, onText, signal);
+  });
+}
+
+function aboutIssue(issue) {
+  return {
+    title: issue.title.slice(0, 300),
+    body: issue.body.slice(0, MAX_BODY),
+    discussion: discussionText(issue).slice(0, MAX_BODY),
+  };
+}
+
+function describeQuestion() {
+  const { repo, issue, place, overview } = current;
+  return {
     repo,
-    question,
-    title: title.slice(0, 300),
-    body: body.slice(0, MAX_BODY),
+    ...(issue ? aboutIssue(issue) : { description: (overview.project?.description ?? "").slice(0, 300) }),
     about: place && { path: place.path, line: place.start },
     history: exchanges.slice(-2),
   };
-  return converse(question, (onText, signal) => api.ask(request, onText, signal));
-}
-
-function explain(question) {
-  const { title, body } = current.guide.issue;
-  const request = { title: title.slice(0, 300), body: body.slice(0, MAX_BODY) };
-  return converse(question, (onText, signal) => api.explain(request, onText, signal));
 }
 
 /** Shows a question, and the answer while it is being written. */
@@ -424,6 +538,9 @@ async function converse(question, answer) {
     if (signal.aborted) return;
     asking = null;
     draw(sources);
+    // Without open code, an answer is easier to follow next to what it is about.
+    const first = sources?.mentions[0];
+    if (first && !current.place && !current.issue) showPlace(first);
     exchanges.push({ question: question.slice(0, 2000), answer: text.slice(0, 2000) });
   } catch (error) {
     if (asking === mine) asking = null;
@@ -454,6 +571,8 @@ function sourcesOf({ mentions, sources, unknown }) {
       make("p", { className: "hint", textContent: "The AI was given this code. Small AI models often get details wrong, so check them there:" }),
       make("div", { className: "sources" }, ...buttons),
     );
+  } else {
+    parts.push(make("p", { className: "hint", textContent: "Based on what the project says about itself. Small AI models often get details wrong." }));
   }
   return parts;
 }
@@ -468,13 +587,12 @@ $("ask").addEventListener("submit", (event) => {
   event.preventDefault();
   if (asking) return asking.abort();
   const question = event.target.elements.question.value.trim();
-  if (!question || !current.guide) return;
+  if (!question || !current.repo) return;
   event.target.reset();
-  if (EXPLAIN_ISSUE.test(question)) explain(question);
-  else ask(question);
+  ask(question);
 });
 
-// ---- Keys: "/" for a new issue, and 1 to 5 for the places ----
+// ---- Keys: "/" for a new link, and 1 to 5 for the places ----
 
 document.addEventListener("keydown", (event) => {
   if (event.target.matches("input") || event.ctrlKey || event.metaKey || event.altKey) return;

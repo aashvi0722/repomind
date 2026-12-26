@@ -45,10 +45,10 @@ async function* messages(url, body, signal) {
   }
 }
 
-/** Finds the code for an issue. Calls onStep while it works, and returns the guide. */
-export async function openIssue(link, onStep, signal) {
-  for await (const { step, guide } of messages("/api/issue", { link }, signal)) {
-    if (guide) return guide;
+/** Opens a project or an issue. Calls onStep while it works, and returns what was found. */
+export async function open(link, onStep, signal) {
+  for await (const { step, opened } of messages("/api/open", { link }, signal)) {
+    if (opened) return opened;
     onStep(step);
   }
   throw new Error(OFFLINE);
@@ -65,6 +65,14 @@ export async function ask(question, onText, signal) {
 
 export async function explain(issue, onText, signal) {
   for await (const { text } of messages("/api/explain", issue, signal)) onText(text);
+}
+
+export async function openIssues(repo) {
+  return (await (await request(`/api/issues?${new URLSearchParams({ repo })}`)).json()).issues;
+}
+
+export async function search(repo, words) {
+  return (await post("/api/search", { repo, words })).json();
 }
 
 export async function readFile(repo, path) {

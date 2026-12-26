@@ -20,6 +20,7 @@ CLONE_SECONDS = 300
 MAX_REPO_BYTES = 1_000_000_000
 MAX_FILE_BYTES = 1_000_000  # Larger source files are almost always generated.
 MAX_FILES = 50_000
+MAX_DOCUMENT_CHARS = 8_000
 
 # Other people's code, which would only get in the way of search results.
 SKIPPED_DIRS = {
@@ -69,6 +70,15 @@ class RepoId:
 class SourceFile:
     path: str  # Relative to the repository, with forward slashes.
     text: str
+
+
+@dataclass(frozen=True)
+class Documents:
+    """What a project says about itself."""
+
+    readme: str = ""
+    contributing: str = ""
+    contributing_path: str = ""
 
 
 @dataclass(frozen=True)
@@ -199,3 +209,46 @@ def _is_generated(name: str, text: str) -> bool:
         or bool(_GENERATED.search(text[:1_000]))
         or max(map(len, text.split("\n"))) > MAX_LINE_CHARS
     )
+
+
+def read_documents(root: Path) -> Documents:
+    """Find the README and the guide for contributors."""
+    _, readme = _read_document(root, "readme", ("",))
+    # GitHub looks in the same places.
+    path, contributing = _read_document(root, "contributing", ("", ".github", "docs"))
+    return Documents(readme, contributing, path)
+
+
+def _read_document(root: Path, name: str, folders: tuple[str, ...]) -> tuple[str, str]:
+    for folder in folders:
+        place = root / folder
+        if place.is_symlink() or not place.is_dir():
+            continue
+        # README.md comes before README.rst and README.zh.md.
+        for path in sorted(place.iterdir(), key=lambda p: (len(p.name), p.name)):
+            is_document = path.suffix.lower() in ("", ".md", ".markdown", ".rst", ".txt")
+            if path.name.split(".")[0].lower() != name or not is_document:
+                continue
+            if path.is_file() and not path.is_symlink() and path.stat().st_size <= MAX_FILE_BYTES:
+                text = path.read_bytes().decode("utf-8-sig", errors="replace")
+                return path.relative_to(root).as_posix(), _plain(text)[:MAX_DOCUMENT_CHARS]
+    return "", ""
+
+
+def _plain(text: str) -> str:
+    """Keep what a reader sees: no comments, tags, badges or addresses of links."""
+    text = text.replace("\r\n", "\n")
+    text = re.sub(r"<!--.*?(?:-->|\Z)", "", text, flags=re.DOTALL)
+    text = re.sub(r"</?[A-Za-z][^<>]*>", "", text)
+    text = re.sub(r"!\[[^\[\]]*\](?:\([^()\s]*\)|\[[^\[\]]*\])", "", text)
+    text = re.sub(r"\[([^\[\]]*)\](?:\([^()\n]*\)|\[[^\[\]]*\])", r"\1", text)
+    definition = re.compile(r"^ *\[([^\[\]]+)\]: +\S+.*$", re.MULTILINE)
+    names = {name.lower() for name in definition.findall(text)}
+    text = definition.sub("", text)
+    text = re.sub(
+        r"\[([^\[\]]+)\]", lambda m: m[1] if m[1].lower() in names else m[0], text
+    )  # Short links, such as [Python].
+    text = re.sub(r"(?m)^\.\. .*(?:\n[ \t]+:.*)*$", "", text)  # Images and targets in .rst files.
+    text = re.sub(r"(?m)^[=~^*-]{3,}$", "", text)  # Lines under and between parts.
+    text = re.sub(r"[ \t]+$", "", text, flags=re.MULTILINE)
+    return re.sub(r"\n{3,}", "\n\n", text).strip()

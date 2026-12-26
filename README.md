@@ -3,18 +3,22 @@
 [![CI](https://github.com/aashvi0722/repomind/actions/workflows/ci.yml/badge.svg)](https://github.com/aashvi0722/repomind/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/aashvi0722/repomind)](https://github.com/aashvi0722/repomind/releases)
 
-**Paste a GitHub issue, and see the code behind it.** RepoMind reads the whole project and shows
-the five most likely places to look, so your first open source contribution starts in the right
-file. It is free, needs no account, and runs on your own computer.
+**Paste a GitHub link, and find your way into the code.** RepoMind is for everyone who wants to
+make their first open source contribution. It is free, needs no account, and runs on your own
+computer.
 
 ![An open issue of the Go project gin, with the five most likely places in the code on the left, the code in the middle, and an explanation in simple words on the right](docs/screenshot.png)
 
-- See the whole file with the important lines marked, and jump to it on GitHub.
-- See which tests belong to it, and whether somebody already works on the issue.
-- Get the issue explained in simple words, and ask questions about the code. A free AI on your
-  own computer answers them. This is optional.
-- Click a name in an answer to see it in the code. RepoMind checks every name, and warns you if
-  the AI mentions something that does not exist in the project.
+**Paste a project** to see what it is, how it is built and how to contribute. Search its code in
+your own words, and pick one of the open issues that nobody is assigned to.
+
+**Paste an issue** to see the five most likely places in the code, with the important lines marked,
+and the tests that belong to them. RepoMind also shows what people said, and whether somebody
+already opened a pull request.
+
+**Ask anything** about both. A free AI on your own computer explains issues and code in simple
+words. This is optional. Click a name in an answer to see it in the code: RepoMind checks every
+name, and warns you if the AI mentions something that does not exist.
 
 RepoMind shows you where to look. Understanding and fixing the code is up to you. It reads
 **Python, JavaScript, TypeScript, Java, Go, C and C++**.
@@ -24,7 +28,7 @@ RepoMind shows you where to look. Understanding and fixing the code is up to you
 You need [Python](https://www.python.org) 3.11 or newer, and [Git](https://git-scm.com).
 
 ```sh
-python -m pip install https://github.com/aashvi0722/repomind/releases/download/v1.0.0/repomind-1.0.0-py3-none-any.whl
+python -m pip install https://github.com/aashvi0722/repomind/releases/download/v1.1.0/repomind-1.1.0-py3-none-any.whl
 python -m repomind
 ```
 
@@ -37,7 +41,7 @@ If your system refuses to install packages with pip, as many Linux systems and H
 Your browser opens the page. A large project takes a few seconds the first time, and is saved
 for the next issue.
 
-**Shortcut:** replace `github.com` with `localhost:8321` in the address of any issue.
+**Shortcut:** replace `github.com` with `localhost:8321` in the address of any project or issue.
 **Keys:** `1` to `5` open the places, and `/` starts a new search.
 
 For answers to your questions, install [Ollama](https://ollama.com) and download a model:
@@ -49,7 +53,9 @@ ollama pull qwen2.5-coder:3b
 ### On the command line
 
 ```sh
-python -m repomind issue psf/requests#3829                     # where to look
+python -m repomind about psf/requests                             # what a project is
+python -m repomind issues psf/requests                            # what you could work on
+python -m repomind issue psf/requests#3829                        # where to look
 python -m repomind find psf/requests "how are redirects handled"  # search with your own words
 python -m repomind ask psf/requests "how are redirects handled"   # get a written answer
 python -m repomind --help                                      # everything else
@@ -73,6 +79,9 @@ flowchart LR
 - **Rules for issues.** The title and the description are searched separately and added up, so a
   long description cannot drown the title. Functions count more if the issue names them, or if
   they are part of its error trace. Traces of all these languages are understood.
+- **The right context for the AI.** Questions about a whole project are answered from its README,
+  its folders and its guide for contributors. For questions about code, the AI also gets the
+  functions that the code calls.
 - **Answers you can check.** Small AI models do not cite their sources reliably, so RepoMind
   looks up every function, variable and line number of an answer itself.
 - **A teacher, not a ghostwriter.** If the AI starts to write the fix, RepoMind ends the answer
@@ -122,7 +131,7 @@ code in the first 5. CI fails if one of these scores drops.
 | `REPOMIND_AI_MODEL` | `qwen2.5-coder:3b` | Name of the model |
 | `REPOMIND_AI_KEY` | none | Key, if the service needs one |
 | `REPOMIND_AI_CONTEXT` | `4096` | Longest prompt plus answer, in tokens |
-| `REPOMIND_GITHUB_TOKEN` | none | Read more than 60 issues an hour. The token needs no permissions |
+| `REPOMIND_GITHUB_TOKEN` | none | Read more from GitHub than visitors can, about 30 issues an hour. The token needs no permissions |
 | `REPOMIND_DATA` | `.repomind` in your home folder | Where indexes are kept |
 
 To share one AI with a group, put [api-gateway](https://github.com/aashvi0722/api-gateway) in
@@ -169,7 +178,7 @@ better: set it with `REPOMIND_AI_MODEL`.
 ## Project layout
 
 ```
-src/repomind/issues.py     reads issues from GitHub
+src/repomind/issues.py     reads issues and projects from GitHub
 src/repomind/source.py     downloads projects and reads files
 src/repomind/languages.py  finds the functions and classes of every language
 src/repomind/chunking.py   splits files into pieces for the search
