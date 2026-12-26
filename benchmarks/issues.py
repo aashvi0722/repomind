@@ -44,12 +44,12 @@ def main() -> int:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             mind = RepoMind(Settings(data_dir=Path(folder)))
             guide = mind.guide(issue, mind.add(repo, entry["commit"]))
-        found = [f"{place.chunk.path}::{place.chunk.name}" for place in guide.places]
+        found = [f"{place.chunk.path}::{place.chunk.name}" for place in guide.results.places]
         files = {answer.partition("::")[0] for answer in entry["answers"]}
         first += bool(found) and found[0] in entry["answers"]
         hit = not set(found).isdisjoint(entry["answers"])
         function += hit
-        file += any(place.chunk.path in files for place in guide.places)
+        file += any(place.chunk.path in files for place in guide.results.places)
         if options.misses and not hit:
             print(f"missed {entry['id']}: {issue.title}\n  got {', '.join(found)}")
 

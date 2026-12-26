@@ -1,11 +1,19 @@
 import sys
 import tempfile
+from pathlib import Path
 
 import pytest
 
 from repomind import source
 from repomind.errors import RepoMindError
-from repomind.source import RepoId, download, read_files
+from repomind.source import (
+    MAX_DOCUMENT_CHARS,
+    Documents,
+    RepoId,
+    download,
+    read_documents,
+    read_files,
+)
 
 REPO = RepoId("a", "b")
 
@@ -140,3 +148,48 @@ def test_skips_generated_and_foreign_files(tmp_path) -> None:
         (tmp_path / name).parent.mkdir(exist_ok=True)
         (tmp_path / name).write_text(text)
     assert [file.path for file in read_files(tmp_path, (".js", ".go", ".cc"))] == ["a.js"]
+
+
+def write(root: Path, **files: str) -> None:
+    for name, text in files.items():
+        path = root / name.replace("__", "/").replace("_md", ".md").replace("_rst", ".rst")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+
+def test_reads_the_documents_of_a_project(tmp_path) -> None:
+    write(
+        tmp_path,
+        readme_md="<!-- x --><h1 align='center'>Shop</h1>\n[![CI](a.svg)](https://b)\n\n\n\n"
+        "See [the docs](https://c) and [Python].\n- [ ] a[1]\n![logo](d.png)\n\n[Python]: https://e",
+        **{".github__CONTRIBUTING_md": "Hello", "docs__contributing_rst": "Other"},
+    )
+    documents = read_documents(tmp_path)
+    assert documents.readme == "Shop\n\nSee the docs and Python.\n- [ ] a[1]"
+    assert documents.contributing_path == ".github/CONTRIBUTING.md"
+    assert documents.contributing == "Hello"
+
+
+def test_projects_without_documents(tmp_path) -> None:
+    write(tmp_path, readme__main_md="A folder", **{"README.py": "x = 1"})
+    assert read_documents(tmp_path) == Documents()
+
+
+def test_long_and_strange_documents_are_harmless(tmp_path) -> None:
+    write(tmp_path, readme_md="[" * 20_000 + "<" * 20_000 + "![" * 9_000 + "[a](" * 9_000)
+    assert len(read_documents(tmp_path).readme) == MAX_DOCUMENT_CHARS
+
+
+def test_documents_cannot_be_links(tmp_path) -> None:
+    secret = tmp_path / "secret"
+    secret.write_text("password")
+    root = tmp_path / "repo"
+    root.mkdir()
+    try:
+        (root / "README.md").symlink_to(secret)
+    except OSError:
+        pytest.skip("Windows only allows this for administrators")
+    outside = tmp_path / "outside"
+    write(outside, CONTRIBUTING_md="password")
+    (root / "docs").symlink_to(outside, target_is_directory=True)
+    assert read_documents(root) == Documents()

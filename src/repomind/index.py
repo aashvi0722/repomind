@@ -12,22 +12,25 @@ import tempfile
 from collections import Counter
 from collections.abc import Collection, Iterable, Iterator
 from contextlib import closing, contextmanager
-from dataclasses import dataclass
+from dataclasses import astuple, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
 from repomind.chunking import Chunk
 from repomind.errors import RepoMindError
-from repomind.source import RepoId
+from repomind.source import Documents, RepoId
 
 # Changing how chunks are stored or split needs a new number.
-FORMAT = 2
+FORMAT = 3
+
+NO_DOCUMENTS = Documents()
 
 MAX_WORDS = 200  # In one search. More only makes it slower.
 
 _SCHEMA = f"""
 PRAGMA user_version = {FORMAT};
 CREATE TABLE info (repo TEXT, commit_id TEXT, created TEXT, files INTEGER, chunks INTEGER);
+CREATE TABLE documents (readme TEXT, contributing TEXT, contributing_path TEXT);
 CREATE TABLE chunks (
     id INTEGER PRIMARY KEY, path TEXT, name TEXT, kind TEXT, start INTEGER, "end" INTEGER,
     code TEXT, is_test INTEGER
@@ -84,7 +87,14 @@ class IndexStore:
         # GitHub ignores upper and lower case, and owners cannot contain an underscore.
         return self._folder / f"{repo.owner}_{repo.name}.db".lower()
 
-    def save(self, repo: RepoId, commit: str, files: int, chunks: Iterable[Chunk]) -> RepoInfo:
+    def save(
+        self,
+        repo: RepoId,
+        commit: str,
+        files: int,
+        chunks: Iterable[Chunk],
+        documents: Documents = NO_DOCUMENTS,
+    ) -> RepoInfo:
         self._folder.mkdir(parents=True, exist_ok=True)
         handle, name = tempfile.mkstemp(dir=self._folder, suffix=".tmp")
         os.close(handle)
@@ -100,6 +110,7 @@ class IndexStore:
                     "INSERT INTO info VALUES (?, ?, ?, ?, ?)",
                     (str(repo), commit, created.isoformat(), files, count),
                 )
+                db.execute("INSERT INTO documents VALUES (?, ?, ?)", astuple(documents))
                 db.commit()
             temporary.replace(self._path(repo))
         finally:
@@ -157,6 +168,15 @@ class IndexStore:
                 term: db.execute(count, (f'"{" ".join(_WORD.findall(term))}"',)).fetchone()[0]
                 for term in terms
             }
+
+    def documents(self, repo: RepoId) -> Documents:
+        with self._read(repo) as db:
+            return Documents(*db.execute("SELECT * FROM documents").fetchone())
+
+    def paths(self, repo: RepoId) -> list[str]:
+        """List all files with code."""
+        with self._read(repo) as db:
+            return [path for (path,) in db.execute("SELECT DISTINCT path FROM chunks ORDER BY 1")]
 
     def at(self, repo: RepoId, path: str, line: int) -> Chunk | None:
         """Return the piece of code that contains a line."""

@@ -14,8 +14,8 @@
 <header class="top">
   <a class="brand" href="/" aria-label="RepoMind, start page">repomind<span aria-hidden="true">_</span></a>
   <form class="search small" data-search>
-    <label><span class="hidden">GitHub issue link</span><input name="link" autocomplete="off" spellcheck="false" maxlength="500"></label>
-    <button class="main">Find code</button>
+    <label><span class="hidden">GitHub link</span><input name="link" autocomplete="off" spellcheck="false" maxlength="500"></label>
+    <button class="main">Open</button>
   </form>
   <button class="theme" type="button" id="theme">
     <svg class="sun" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg>
@@ -28,11 +28,11 @@
   <div class="gutter" aria-hidden="true"></div>
   <div class="page">
     <p class="comment"># Your first pull request starts by finding the right file.</p>
-    <h1>Paste an issue.<br>See the code behind it.</h1>
-    <p class="lead">RepoMind reads the whole project and shows you the five most likely places to look, so you know where to start.</p>
+    <h1>Paste a GitHub link.<br>Find your way in.</h1>
+    <p class="lead">A project shows you what it is, how it is built and which issues are free. An issue shows you the code behind it. Then ask anything.</p>
     <form class="search big" data-search>
-      <label><span class="hidden">GitHub issue link</span><span class="prompt" aria-hidden="true">&gt;</span><input name="link" id="link" autocomplete="off" spellcheck="false" maxlength="500" placeholder="github.com/owner/project/issues/123"></label>
-      <button class="main">Find code</button>
+      <label><span class="hidden">GitHub link</span><span class="prompt" aria-hidden="true">&gt;</span><input name="link" id="link" autocomplete="off" spellcheck="false" maxlength="500" placeholder="github.com/owner/project"></label>
+      <button class="main">Open</button>
     </form>
     <p class="error" id="error" role="alert"></p>
     <div class="links"><span id="links-title">Or try one:</span><ul id="links"></ul></div>
@@ -43,28 +43,52 @@
 <main class="start" id="searching">
   <div class="gutter" aria-hidden="true"></div>
   <div class="page">
-    <h1 class="hidden">Finding the code</h1>
+    <h1 class="hidden">Opening the link</h1>
     <p class="command"><span class="prompt" aria-hidden="true">&gt;</span> <span id="searched"></span></p>
     <ol id="steps" role="status"></ol>
   </div>
 </main>
 
 <main class="editor" id="result">
-  <section class="side" aria-label="Issue and likely places">
-    <div class="issue">
+  <section class="side" aria-label="What you can look at">
+    <div class="card" id="project-card">
+      <a id="project-link" target="_blank" rel="noopener">Open on GitHub</a>
+      <h1 id="project-name"></h1>
+      <p id="project-description"></p>
+      <form class="inline" id="find">
+        <label><span class="hidden">Search the code in your own words</span><input name="words" autocomplete="off" maxlength="500" placeholder="Search in your own words"></label>
+        <button class="main">Search</button>
+      </form>
+    </div>
+    <div class="card" id="issue-card">
+      <a id="to-project"></a>
       <a id="issue-link" target="_blank" rel="noopener"></a>
       <h1 id="issue-title"></h1>
       <p id="issue-state"></p>
-      <details><summary>Read the issue</summary><div id="issue-body"></div></details>
+      <ul id="pulls"></ul>
+      <details><summary>Read the issue</summary><div class="text" id="issue-body"></div></details>
+      <details id="comments-details"><summary></summary><div class="text" id="comments"></div></details>
     </div>
-    <h2>Likely places, best first</h2>
+    <div id="results">
+    <h2 id="places-title"></h2>
     <ol class="places" id="places"></ol>
     <h2>Tests to look at</h2>
     <ul class="places" id="tests"></ul>
+    </div>
+    <div id="open-issues">
+      <h2>Issues nobody is assigned to</h2>
+      <p class="none" id="issues-note"></p>
+      <ul class="issues" id="issues"></ul>
+      <form class="inline" id="open-issue">
+        <label><span class="hidden">Number of an issue</span><input name="number" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="Or type an issue number"></label>
+        <button class="main">Open</button>
+      </form>
+    </div>
   </section>
 
   <section class="code" aria-label="Code">
     <div class="tabs" id="tabs"></div>
+    <article class="overview" id="overview" tabindex="0"></article>
     <div class="about">
       <span class="path" id="path"></span>
       <a id="code-link" target="_blank" rel="noopener">Open on GitHub</a>
@@ -73,8 +97,8 @@
     <div class="lines" id="lines" tabindex="0" role="region" aria-label="Code"></div>
   </section>
 
-  <section class="ask" aria-label="Ask about this code">
-    <h2>Ask about this code</h2>
+  <section class="ask" aria-label="Ask">
+    <h2 id="ask-title"></h2>
     <div class="chat" id="chat" aria-live="polite"></div>
     <div class="ideas" id="ideas"></div>
     <form id="ask">

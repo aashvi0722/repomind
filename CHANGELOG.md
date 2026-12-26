@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.0
+
+- **Whole projects:** paste a link to a repository to see what it is, how it is built, how to
+  contribute, and which open issues nobody is assigned to. Issues for beginners come first.
+- **Search a project in your own words,** and ask questions about it. Answers can use its README
+  and its guide for contributors.
+- **The discussion of an issue:** what people said, and whether a pull request already exists. The
+  AI knows it as well.
+- **Ask about another issue** without leaving the chat: "What is issue #12 about?"
+- New commands: `about` and `issues`. `find` and `ask` download a project if they need to.
+
 ## 1.0.0
 
 The first release.

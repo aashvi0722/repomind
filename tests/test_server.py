@@ -30,11 +30,11 @@ def messages(client, url, **body) -> list[dict]:
 
 
 def open_issue(client, link="me/shop#7") -> list[dict]:
-    return messages(client, "/api/issue", link=link)
+    return messages(client, "/api/open", link=link)
 
 
 def test_page_and_its_files(client) -> None:
-    for path in ("/", "/psf/requests/issues/3829"):
+    for path in ("/", "/psf/requests/issues/3829", "/psf/requests"):
         page = client.get(path)
         assert page.status_code == 200 and "<title>RepoMind</title>" in page.text
         assert "default-src 'none'" in page.headers["content-security-policy"]
@@ -60,25 +60,25 @@ def test_from_issue_to_code(client, github, github_issue) -> None:
     github_issue()
     *steps, last = open_issue(client)
     assert [s["step"] for s in steps] == [
-        "Reading issue #7",
+        "Reading issue #7 and its discussion",
         "Downloading me/shop and reading its code",
         "Comparing the issue with 5 pieces of code",
     ]
-    guide = last["guide"]
+    guide = last["opened"]
     assert guide["issue"]["title"] == "Wrong discount"
     assert guide["issue"]["url"] == "https://github.com/me/shop/issues/7"
     assert (guide["code"]["commit"], guide["code"]["files"]) == (commit, 2)
-    best = guide["places"][0]
+    best = guide["results"]["places"][0]
     assert (best["path"], best["name"], best["start"]) == ("shop.py", "apply_discount", 6)
     assert (best["reason"], best["lines"]) == ("words", [8, 9])
-    assert guide["tests"][0]["name"] == "test_discount"
+    assert guide["results"]["tests"][0]["name"] == "test_discount"
 
     text = client.get("/api/file", params={"repo": "me/shop", "path": "shop.py"}).json()["text"]
     assert text == SHOP.rstrip("\n")
 
 
 def test_errors_are_shown(client, replies, github, github_issue, caplog) -> None:
-    bad = client.post("/api/issue", json={"link": "nonsense"})
+    bad = client.post("/api/open", json={"link": "nonsense"})
     assert bad.status_code == 422 and "Enter a link" in bad.json()["error"]
     replies.append(Reply({}, 404))
     assert "was not found" in open_issue(client)[-1]["error"]
@@ -172,23 +172,80 @@ def test_other_names_are_refused(client, host) -> None:
 
 @pytest.mark.parametrize("origin", ["https://evil.example", "null", "http://localhost:9999"])
 def test_other_websites_cannot_use_it(client, origin) -> None:
-    response = client.post("/api/issue", json={"link": "me/shop#7"}, headers={"Origin": origin})
+    response = client.post("/api/open", json={"link": "me/shop#7"}, headers={"Origin": origin})
     assert response.status_code == 403
 
 
 def test_only_small_json_requests(client) -> None:
-    form = client.post("/api/issue", content="{}", headers={"Content-Type": "text/plain"})
+    form = client.post("/api/open", content="{}", headers={"Content-Type": "text/plain"})
     assert form.status_code == 403
-    large = client.post("/api/issue", json={"link": "x" * MAX_REQUEST_BYTES})
+    large = client.post("/api/open", json={"link": "x" * MAX_REQUEST_BYTES})
     assert large.status_code == 403
     chunked = client.post(
-        "/api/issue", content=iter([b"{}"]), headers={"Content-Type": "application/json"}
+        "/api/open", content=iter([b"{}"]), headers={"Content-Type": "application/json"}
     )
     assert chunked.status_code == 403
-    assert client.post("/api/issue", json={"link": "x" * 501}).status_code == 422
+    assert client.post("/api/open", json={"link": "x" * 501}).status_code == 422
 
 
 def test_the_same_page_may_use_it(client, replies) -> None:
     replies.append(Reply({}, 404))
-    response = client.post("/api/issue", json={"link": "me/shop#7"}, headers={"Origin": HOST})
+    response = client.post("/api/open", json={"link": "me/shop#7"}, headers={"Origin": HOST})
     assert response.status_code == 200
+
+
+PROJECT = {
+    "full_name": "me/shop",
+    "description": "Sells things.",
+    "homepage": "javascript:alert(1)",
+    "stargazers_count": 5,
+    "license": {"spdx_id": "MIT"},
+    "topics": ["shop"],
+}
+
+
+def test_opens_a_project(client, github, replies) -> None:
+    github(
+        {"shop.py": SHOP, "README.md": "# Shop\n<b>Sells</b> things.", "docs/CONTRIBUTING.md": "Hi"}
+    )
+    replies.append(Reply(PROJECT))
+    *steps, last = messages(client, "/api/open", link="github.com/me/shop")
+    assert steps[0] == {"step": "Asking GitHub about me/shop"}
+    opened = last["opened"]
+    assert (opened["repo"], opened["code"]["files"]) == ("me/shop", 1)
+    assert "issue" not in opened
+    overview = opened["overview"]
+    assert overview["readme"] == "# Shop\nSells things."
+    assert overview["contributing"] == "docs/CONTRIBUTING.md"
+    assert overview["languages"] == [["Python", 1]]
+    assert overview["project"]["description"] == "Sells things."
+    assert overview["project"]["homepage"] == ""
+
+
+def test_searches_a_project(client, github, replies) -> None:
+    github({"shop.py": SHOP})
+    replies.append(Reply(PROJECT))
+    messages(client, "/api/open", link="me/shop")
+    found = client.post("/api/search", json={"repo": "me/shop", "words": "discount"}).json()
+    assert found["places"][0]["name"] == "apply_discount" and found["tests"] == []
+
+
+def test_lists_open_issues(client, replies) -> None:
+    item = {"number": 3, "title": "Help", "labels": [{"name": "easy"}], "comments": 1}
+    replies += [Reply({"items": [item]}), Reply({"items": []})]
+    assert client.get("/api/issues", params={"repo": "me/shop"}).json() == {
+        "issues": [
+            {
+                "number": 3,
+                "title": "Help",
+                "labels": ["easy"],
+                "comments": 1,
+                "is_for_beginners": True,
+            }
+        ]
+    }
+
+
+def test_unknown_addresses(client) -> None:
+    assert client.get("/web/missing.js").status_code == 404
+    assert client.get("/a/b/c").status_code == 404

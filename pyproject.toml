@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "repomind"
-version = "1.0.0"
-description = "Paste a GitHub issue, and see which code it is about."
+version = "1.1.0"
+description = "Paste a GitHub project or issue, and find your way into its code."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT AND OFL-1.1"
@@ -65,4 +65,4 @@ ignore = ["SIM905"]
 
 [tool.mypy]
 strict = true
-files = ["src", "scripts"]
+files = ["src", "scripts", "benchmarks"]

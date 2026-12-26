@@ -209,6 +209,17 @@ _GRAMMARS = {
 
 SUFFIXES = (".py", *_GRAMMARS)
 
+_NAMES = {
+    "Python": ".py", "JavaScript": ".js .jsx .mjs .cjs", "TypeScript": ".ts .mts .cts .tsx",
+    "Java": ".java", "Go": ".go", "C": ".c .h", "C++": ".cc .cpp .cxx .hh .hpp .hxx",
+}  # fmt: skip
+_LANGUAGES = {suffix: name for name, suffixes in _NAMES.items() for suffix in suffixes.split()}
+
+
+def language_of(path: str) -> str:
+    return _LANGUAGES[PurePosixPath(path).suffix]
+
+
 # Words that are so common in code that they explain nothing.
 KEYWORDS = _words(
     "abstract async await bool boolean break case catch char class const continue def default "
