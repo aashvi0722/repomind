@@ -65,4 +65,4 @@ ignore = ["SIM905"]
 
 [tool.mypy]
 strict = true
-files = ["src", "scripts"]
+files = ["src", "scripts", "benchmarks"]
